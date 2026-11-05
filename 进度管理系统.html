@@ -2185,6 +2185,27 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 }
 .finance-edit-table input, .finance-edit-table select { min-width: 0; max-width: 100%; }
 .compact-progress-grid{display:grid;align-items:center;gap:3px}.compact-progress-head{position:sticky;top:0;background:#fff;z-index:1;font-size:12px;font-weight:600}.compact-progress-head>span{padding:10px 4px;text-align:center;border-radius:4px}.compact-progress-row{padding:9px 0;border-bottom:1px solid #e5e7eb;background:#fff}.compact-phase{display:flex;gap:2px}.compact-node{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:3px;cursor:default;background:#eee;color:#888}.compact-node.done{background:#52c41a;color:white}.compact-node.current{background:#1677ff;color:white}.compact-date{font-size:12px;color:#0958d9;text-align:center}.compact-name{border:0;background:transparent;text-align:left;color:#333;font-size:13px;font-weight:600;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.compact-name:hover{text-decoration:underline;color:#1677ff}.compact-info{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:11px;color:#666;padding:6px 10px 0;width:max-content;min-width:100%;box-sizing:border-box}
+
+/* Scoped compact overview presentation */
+.compact-dashboard{border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc;overflow:hidden}
+.compact-dashboard>.collapsible-content{padding:18px 22px!important}
+.compact-dashboard .filter-btn{font-size:12px;border:1px solid #dbe3ef;padding:8px 14px;background:white;border-radius:8px}
+.compact-dashboard .filter-btn:hover{border-color:#93b4ee;background:#eff6ff}
+.compact-progress-head{padding:0 12px 8px;background:#f8fafc;gap:6px}
+.compact-progress-head>span{font-size:11px;letter-spacing:.3px;padding:11px 6px;border-radius:7px}
+.compact-progress-head>span:nth-child(1){text-align:left;padding-left:14px;background:#e8edf5;color:#334155}
+.compact-progress-head>span:nth-child(2){background:#edf2ff;color:#4f46a5}
+.compact-progress-head>span:nth-child(3){background:#e5f5f1;color:#087f6b}
+.compact-progress-row{padding:12px;margin-bottom:8px;border:1px solid #e2e8f0;border-radius:10px;background:white;box-shadow:0 1px 2px #0f172a05}
+.compact-progress-row:hover{border-color:#b9cde8;box-shadow:0 2px 8px #0f172a08}
+.compact-progress-row>.compact-progress-grid{gap:6px;min-height:38px}
+.compact-name{padding:9px 12px;border-left:3px solid #5b8def;border-radius:5px;background:#f6f8fc;color:#24344d;line-height:1.5;font-size:13px}
+.compact-date{margin:0 4px;padding:9px 4px;background:#eef2ff;border:1px solid #e0e7ff;border-radius:7px;color:#5145a4;font-size:12px;font-variant-numeric:tabular-nums;font-weight:600}
+.compact-date.opening{background:#eaf8f3;border-color:#d1ede1;color:#087f6b}
+.compact-date.unset{background:#f8fafc;border:1px dashed #d7dee8;color:#94a3b8;font-weight:400}
+.compact-info{gap:9px;padding:10px 12px 0;margin-top:8px;border-top:1px solid #f1f5f9;color:#64748b;font-size:11px}
+.compact-node{height:28px;border-radius:4px}.compact-node.todo{background:#edf0f4;color:#a4afbd}.compact-node.current{box-shadow:0 0 0 2px #dbeafe}
+.compact-name{display:flex;align-items:center;gap:8px}.compact-name-text{min-width:0;overflow-wrap:anywhere}.compact-name .store-mode-tag{font-weight:400}
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
@@ -2560,7 +2581,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
       </div>
     </div>
 
-    <div class="collapsible-section" style="margin-bottom:20px">
+    <div class="collapsible-section compact-dashboard" style="margin-bottom:20px">
       <div class="collapsible-header" onclick="toggleSection(this)" style="background:#e6f4ff;padding:14px;border-radius:8px;cursor:pointer;color:#0958d9;font-weight:600"><span class="collapse-icon">▼</span> 门店进度概述</div>
       <div class="collapsible-content" style="padding:12px 0">
         <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><label>门店模式：<select class="filter-btn" aria-label="门店进度概述模式筛选" onchange="setCompactProgressMode(this.value)"><option value="all">全部</option><option value="新模式">新模式</option><option value="老模式">老模式</option><option value="unset">模式未设置</option></select></label><button class="filter-btn" onclick="exportCompactProgressImage(this)" title="将当前筛选下的全部门店导出为一张PNG图片">📷 一键截图</button><span style="font-size:12px;color:#666">🟩 已完成　🟦 进行中　⬜ 待完成 · 节点仅供查看，点击门店名称查看详情</span></div>
@@ -4038,7 +4059,7 @@ function renderCompactProgress() {
       return `<span class="compact-node ${state}" title="${compactEscape(step.name+'：'+label+(s[step.name]?'（'+s[step.name]+'）':''))}">${state==='done'?'✓':state==='current'?'⚡':'·'}</span>`;
     }).join('')}</div>`).join('');
     const info=[['区域',s['区域']||'未设置'],['状态',s['门店状态']||'选址中'],['门店类型',s['门店类型']||'未设置'],['工程负责人',s['工程负责人']||'未分配'],['装修形式',s['装修形式']||'未设置'],['面积',s['门店面积']||'未设置'],['施工队伍',s['施工队伍名称']||s['推荐队伍名称']||'未分配'],['负责人',s['姓名']||'未分配']];
-    return `<div class="compact-progress-row"><div class="compact-progress-grid" style="grid-template-columns:${columns}"><button class="compact-name" onclick="openPanel(-1,${index})" title="查看门店详情">${compactEscape(s['门店']||'未命名门店')}</button><span class="compact-date">${materialDay(s['预估验收日期'])===null?'未设置':compactEscape(s['预估验收日期'])}</span><span class="compact-date">${materialDay(s['预估开业日期'])===null?'未设置':compactEscape(s['预估开业日期'])}</span>${nodes}</div><div class="compact-info">${info.map(([k,v])=>`<span>${k}：${compactEscape(v)}</span>`).join('<span aria-hidden="true">·</span>')}${renderStoreModeTag(s['门店模式'])}</div></div>`;
+    return `<div class="compact-progress-row"><div class="compact-progress-grid" style="grid-template-columns:${columns}"><button class="compact-name" onclick="openPanel(-1,${index})" title="查看门店详情"><span class="compact-name-text">${compactEscape(s['门店']||'未命名门店')}</span>${renderStoreModeTag(s['门店模式'])}</button><span class="compact-date acceptance ${materialDay(s['预估验收日期'])===null?'unset':''}">${materialDay(s['预估验收日期'])===null?'未设置':compactEscape(s['预估验收日期'])}</span><span class="compact-date opening ${materialDay(s['预估开业日期'])===null?'unset':''}">${materialDay(s['预估开业日期'])===null?'未设置':compactEscape(s['预估开业日期'])}</span>${nodes}</div><div class="compact-info">${info.map(([k,v])=>`<span>${k}：${compactEscape(v)}</span>`).join('<span aria-hidden="true">·</span>')}</div></div>`;
   }).join('');
   container.innerHTML=header+(rows||'<div style="padding:24px;color:#888;text-align:center">暂无符合条件的筹建门店</div>');
 }
@@ -4052,21 +4073,21 @@ async function exportCompactProgressImage(button) {
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     if(!ctx)throw Error('浏览器暂不支持生成图片');
     const font='"PingFang SC","Microsoft YaHei",sans-serif';
-    const info=s=>[['区域',s['区域']||'未设置'],['状态',s['门店状态']||'选址中'],['门店类型',s['门店类型']||'未设置'],['门店模式', ['新模式','老模式'].includes(String(s['门店模式']||'').trim())?String(s['门店模式']).trim():'模式未设置'],['工程负责人',s['工程负责人']||'未分配'],['装修形式',s['装修形式']||'未设置'],['面积',s['门店面积']||'未设置'],['施工队伍',s['施工队伍名称']||s['推荐队伍名称']||'未分配'],['负责人',s['姓名']||'未分配']].map(([k,v])=>k+'：'+v).join('  ·  ');
+    const info=s=>[['区域',s['区域']||'未设置'],['状态',s['门店状态']||'选址中'],['门店类型',s['门店类型']||'未设置'],['工程负责人',s['工程负责人']||'未分配'],['装修形式',s['装修形式']||'未设置'],['面积',s['门店面积']||'未设置'],['施工队伍',s['施工队伍名称']||s['推荐队伍名称']||'未分配'],['负责人',s['姓名']||'未分配']].map(([k,v])=>k+'：'+v).join('  ·  ');
     const phaseWidths=phases.map(p=>Math.max(65,p.steps.length*25));
     const tableWidth=250+130+130+phaseWidths.reduce((a,b)=>a+b,0);
     ctx.font='12px '+font;
-    const width=Math.ceil(Math.max(1400,tableWidth+40,...rows.map(r=>ctx.measureText(info(r.store)).width+40)));
+    const width=Math.ceil(Math.max(1400,tableWidth+40,...rows.map(r=>ctx.measureText(info(r.store)).width+60)));
     ctx.font='bold 14px '+font;
     const wrap=(text,max)=>{const lines=[];let line='';for(const ch of String(text)){if(line&&ctx.measureText(line+ch).width>max){lines.push(line);line='';}line+=ch;}lines.push(line);return lines;};
-    const names=rows.map(r=>wrap(r.store['门店']||'未命名门店',230));
+    const names=rows.map(r=>wrap(r.store['门店']||'未命名门店',130));
     const heights=names.map(lines=>Math.max(42,lines.length*20+12)+32);
     const height=140+heights.reduce((a,b)=>a+b,0)+(rows.length?0:60);
     // Keep one complete image within conservative browser canvas limits.
     const scale=Math.min(2,16000/width,16000/height,Math.sqrt(24000000/(width*height)));
     if(scale<0.6)throw Error('当前门店过多，整张图片会难以辨认，请先按门店模式筛选后截图');
     canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);ctx.scale(scale,scale);
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+    ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,width,height);
     const text=(value,x,y,size=12,color='#333',bold=false)=>{ctx.fillStyle=color;ctx.font=(bold?'bold ':'')+size+'px '+font;ctx.fillText(String(value),x,y);};
     text('门店进度概述',20,32,22,'#0958d9',true);
     const mode=compactProgressMode==='all'?'全部':compactProgressMode==='unset'?'模式未设置':compactProgressMode;
@@ -4076,13 +4097,19 @@ async function exportCompactProgressImage(button) {
     for(const [label,w,color]of headers){ctx.fillStyle=color||'#64748b';ctx.fillRect(x,96,w-2,30);text(label,x+8,116,12,'#fff',true);x+=w;}
     let y=130;
     rows.forEach(({store:s},i)=>{
-      const mainHeight=heights[i]-32,prog=calcProgress(s);ctx.fillStyle=i%2?'#f8fafc':'#fff';ctx.fillRect(20,y,width-40,heights[i]);
-      names[i].forEach((line,j)=>text(line,28,y+23+j*20,14,'#333',true));
+      const mainHeight=heights[i]-32,prog=calcProgress(s);ctx.fillStyle='#fff';ctx.fillRect(20,y+3,width-40,heights[i]-6);ctx.strokeStyle='#e2e8f0';ctx.strokeRect(20,y+3,width-40,heights[i]-6);ctx.fillStyle='#f6f8fc';ctx.fillRect(28,y+7,232,mainHeight-10);ctx.fillStyle='#5b8def';ctx.fillRect(28,y+7,3,mainHeight-10);
+      names[i].forEach((line,j)=>text(line,38,y+26+j*20,14,'#24344d',true));
+      const modeValue=String(s['门店模式']||'').trim(),modeLabel=['新模式','老模式'].includes(modeValue)?modeValue:'模式未设置';
+      const lastLine=names[i][names[i].length-1];ctx.font='bold 14px '+font;
+      const badgeX=38+ctx.measureText(lastLine).width+8,badgeY=y+26+(names[i].length-1)*20;
+      ctx.font='11px '+font;const badgeWidth=ctx.measureText(modeLabel).width+12;
+      ctx.fillStyle=modeLabel==='新模式'?'#e6f4ff':'#f0f0f0';ctx.fillRect(badgeX,badgeY-14,badgeWidth,20);
+      text(modeLabel,badgeX+6,badgeY,11,modeLabel==='新模式'?'#0958d9':'#595959');
       const date=k=>materialDay(s[k])===null?'未设置':s[k];
-      text(date('预估验收日期'),278,y+24,12,'#0958d9');text(date('预估开业日期'),408,y+24,12,'#0958d9');
+      for(const [key,x,bg,fg]of [['预估验收日期',276,'#eef2ff','#5145a4'],['预估开业日期',406,'#eaf8f3','#087f6b']]){const empty=materialDay(s[key])===null;ctx.fillStyle=empty?'#f1f5f9':bg;ctx.fillRect(x,y+7,116,28);text(date(key),x+12,y+26,12,empty?'#94a3b8':fg,true);}
       let nx=530;
       phases.forEach((p,pi)=>{const w=phaseWidths[pi]/p.steps.length;p.steps.forEach((step,j)=>{const state=nodeState(s,step.name,prog);ctx.fillStyle=state==='done'?'#52c41a':state==='current'?'#1677ff':'#eee';ctx.fillRect(nx+j*w,y+7,w-2,27);text(state==='done'?'✓':state==='current'?'→':'·',nx+j*w+5,y+26,12,state==='todo'?'#888':'#fff');});nx+=phaseWidths[pi];});
-      text(info(s),28,y+mainHeight+17,12,'#666');ctx.fillStyle='#e5e7eb';ctx.fillRect(20,y+heights[i]-1,width-40,1);y+=heights[i];
+      text(info(s),38,y+mainHeight+17,12,'#64748b');ctx.fillStyle='#e5e7eb';ctx.fillRect(20,y+heights[i]-1,width-40,1);y+=heights[i];
     });
     if(!rows.length)text('暂无符合条件的筹建门店',20,160);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
