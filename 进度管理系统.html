@@ -2184,6 +2184,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
   overflow-wrap: anywhere;
 }
 .finance-edit-table input, .finance-edit-table select { min-width: 0; max-width: 100%; }
+.compact-progress-grid{display:grid;align-items:center;gap:3px}.compact-progress-head{position:sticky;top:0;background:#fff;z-index:1;font-size:12px;font-weight:600}.compact-progress-head>span{padding:10px 4px;text-align:center;border-radius:4px}.compact-progress-row{padding:9px 0;border-bottom:1px solid #e5e7eb;background:#fff}.compact-phase{display:flex;gap:2px}.compact-node{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:3px;cursor:default;background:#eee;color:#888}.compact-node.done{background:#52c41a;color:white}.compact-node.current{background:#1677ff;color:white}.compact-date{font-size:12px;color:#0958d9;text-align:center}.compact-name{border:0;background:transparent;text-align:left;color:#333;font-size:13px;font-weight:600;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.compact-name:hover{text-decoration:underline;color:#1677ff}.compact-info{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:11px;color:#666;padding:6px 10px 0;width:max-content;min-width:100%;box-sizing:border-box}
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
@@ -2559,6 +2560,13 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
       </div>
     </div>
 
+    <div class="collapsible-section" style="margin-bottom:20px">
+      <div class="collapsible-header" onclick="toggleSection(this)" style="background:#e6f4ff;padding:14px;border-radius:8px;cursor:pointer;color:#0958d9;font-weight:600"><span class="collapse-icon">▼</span> 门店进度概述</div>
+      <div class="collapsible-content" style="padding:12px 0">
+        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><label>门店模式：<select class="filter-btn" aria-label="门店进度概述模式筛选" onchange="setCompactProgressMode(this.value)"><option value="all">全部</option><option value="新模式">新模式</option><option value="老模式">老模式</option><option value="unset">模式未设置</option></select></label><button class="filter-btn" onclick="exportCompactProgressImage(this)" title="将当前筛选下的全部门店导出为一张PNG图片">📷 一键截图</button><span style="font-size:12px;color:#666">🟩 已完成　🟦 进行中　⬜ 待完成 · 节点仅供查看，点击门店名称查看详情</span></div>
+        <div style="overflow-x:auto"><div id="compactProgressBody" style="min-width:1250px"></div></div>
+      </div>
+    </div>
     <!-- 预估开业门店时间看板 -->
     <div class="opening-calendar-section-wrapper collapsible-section">
       <div class="collapsible-header" style="display:flex;align-items:center;gap:15px;margin-bottom:0;background:linear-gradient(135deg, #e6fffb 0%, #b5f5ec 100%);border-radius:8px;border-left:4px solid #13c2c2;padding:0 16px 0 0;cursor:pointer;" onclick="toggleSection(this)">
@@ -3982,6 +3990,7 @@ function updateStats() {
     `;
   }
   
+  renderCompactProgress();
   // 预估开业门店时间看板（筹建进度概述看板内）
   const openingCalendarEl = document.getElementById('openingCalendarInDashboard');
   if (openingCalendarEl) {
@@ -4001,6 +4010,88 @@ function updateStats() {
 }
 
 // ── 渲染行 ────────────────────────────────────────────────────────────────────
+let compactProgressMode = 'all';
+function compactEscape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function compactProgressStores() {
+  return STORES.map((store,index)=>({store,index})).filter(({store})=>{
+    if (['已完成','已弃店'].includes(store['门店状态'])) return false;
+    const mode = typeof store['门店模式']==='string' ? store['门店模式'].trim() : '';
+    return compactProgressMode==='all' || (compactProgressMode==='unset' ? !['新模式','老模式'].includes(mode) : mode===compactProgressMode);
+  }).sort((a,b)=>{
+    const date=s=>materialDay(s['预估开业日期'])===null ? Infinity : materialDay(s['预估开业日期']);
+    const x=date(a.store),y=date(b.store);return x===y ? a.index-b.index : x-y;
+  });
+}
+function setCompactProgressMode(value) {
+  if (!['all','新模式','老模式','unset'].includes(value)) return;
+  compactProgressMode=value;renderCompactProgress();
+}
+function renderCompactProgress() {
+  const container=document.getElementById('compactProgressBody');if(!container)return;
+  const phases=PHASES.filter(p=>p.steps.length);
+  const columns='210px 120px 120px '+phases.map(p=>`minmax(${Math.max(48,p.steps.length*21)}px,${p.steps.length}fr)`).join(' ');
+  const header=`<div class="compact-progress-grid compact-progress-head" style="grid-template-columns:${columns}"><span>门店名称</span><span>预估验收</span><span>预估开业</span>${phases.map(p=>`<span style="background:${compactEscape(p.color)};color:white">${compactEscape(p.short||p.name)}</span>`).join('')}</div>`;
+  const rows=compactProgressStores().map(({store:s,index})=>{
+    const prog=calcProgress(s);
+    const nodes=phases.map(p=>`<div class="compact-phase">${p.steps.map(step=>{
+      const state=nodeState(s,step.name,prog),label=state==='done'?'已完成':state==='current'?'进行中':'待完成';
+      return `<span class="compact-node ${state}" title="${compactEscape(step.name+'：'+label+(s[step.name]?'（'+s[step.name]+'）':''))}">${state==='done'?'✓':state==='current'?'⚡':'·'}</span>`;
+    }).join('')}</div>`).join('');
+    const info=[['区域',s['区域']||'未设置'],['状态',s['门店状态']||'选址中'],['门店类型',s['门店类型']||'未设置'],['工程负责人',s['工程负责人']||'未分配'],['装修形式',s['装修形式']||'未设置'],['面积',s['门店面积']||'未设置'],['施工队伍',s['施工队伍名称']||s['推荐队伍名称']||'未分配'],['负责人',s['姓名']||'未分配']];
+    return `<div class="compact-progress-row"><div class="compact-progress-grid" style="grid-template-columns:${columns}"><button class="compact-name" onclick="openPanel(-1,${index})" title="查看门店详情">${compactEscape(s['门店']||'未命名门店')}</button><span class="compact-date">${materialDay(s['预估验收日期'])===null?'未设置':compactEscape(s['预估验收日期'])}</span><span class="compact-date">${materialDay(s['预估开业日期'])===null?'未设置':compactEscape(s['预估开业日期'])}</span>${nodes}</div><div class="compact-info">${info.map(([k,v])=>`<span>${k}：${compactEscape(v)}</span>`).join('<span aria-hidden="true">·</span>')}${renderStoreModeTag(s['门店模式'])}</div></div>`;
+  }).join('');
+  container.innerHTML=header+(rows||'<div style="padding:24px;color:#888;text-align:center">暂无符合条件的筹建门店</div>');
+}
+
+async function exportCompactProgressImage(button) {
+  if(button.disabled)return;
+  button.disabled=true;const original=button.textContent;button.textContent='正在生成…';
+  try {
+    if(document.fonts?.ready)await document.fonts.ready;
+    const rows=compactProgressStores(),phases=PHASES.filter(p=>p.steps.length);
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('浏览器暂不支持生成图片');
+    const font='"PingFang SC","Microsoft YaHei",sans-serif';
+    const info=s=>[['区域',s['区域']||'未设置'],['状态',s['门店状态']||'选址中'],['门店类型',s['门店类型']||'未设置'],['门店模式', ['新模式','老模式'].includes(String(s['门店模式']||'').trim())?String(s['门店模式']).trim():'模式未设置'],['工程负责人',s['工程负责人']||'未分配'],['装修形式',s['装修形式']||'未设置'],['面积',s['门店面积']||'未设置'],['施工队伍',s['施工队伍名称']||s['推荐队伍名称']||'未分配'],['负责人',s['姓名']||'未分配']].map(([k,v])=>k+'：'+v).join('  ·  ');
+    const phaseWidths=phases.map(p=>Math.max(65,p.steps.length*25));
+    const tableWidth=250+130+130+phaseWidths.reduce((a,b)=>a+b,0);
+    ctx.font='12px '+font;
+    const width=Math.ceil(Math.max(1400,tableWidth+40,...rows.map(r=>ctx.measureText(info(r.store)).width+40)));
+    ctx.font='bold 14px '+font;
+    const wrap=(text,max)=>{const lines=[];let line='';for(const ch of String(text)){if(line&&ctx.measureText(line+ch).width>max){lines.push(line);line='';}line+=ch;}lines.push(line);return lines;};
+    const names=rows.map(r=>wrap(r.store['门店']||'未命名门店',230));
+    const heights=names.map(lines=>Math.max(42,lines.length*20+12)+32);
+    const height=140+heights.reduce((a,b)=>a+b,0)+(rows.length?0:60);
+    // Keep one complete image within conservative browser canvas limits.
+    const scale=Math.min(2,16000/width,16000/height,Math.sqrt(24000000/(width*height)));
+    if(scale<0.6)throw Error('当前门店过多，整张图片会难以辨认，请先按门店模式筛选后截图');
+    canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);ctx.scale(scale,scale);
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+    const text=(value,x,y,size=12,color='#333',bold=false)=>{ctx.fillStyle=color;ctx.font=(bold?'bold ':'')+size+'px '+font;ctx.fillText(String(value),x,y);};
+    text('门店进度概述',20,32,22,'#0958d9',true);
+    const mode=compactProgressMode==='all'?'全部':compactProgressMode==='unset'?'模式未设置':compactProgressMode;
+    text(`门店模式：${mode}  ·  共 ${rows.length} 家  ·  按预估开业日期排序  ·  ${new Date().toLocaleString('zh-CN')}`,20,57);
+    text('绿色 ✓ 已完成    蓝色 → 进行中    灰色 · 待完成',20,80,12,'#666');
+    let x=20;const headers=[['门店名称',250,'#64748b'],['预估验收',130,'#64748b'],['预估开业',130,'#64748b'],...phases.map((p,i)=>[p.short||p.name,phaseWidths[i],p.color])];
+    for(const [label,w,color]of headers){ctx.fillStyle=color||'#64748b';ctx.fillRect(x,96,w-2,30);text(label,x+8,116,12,'#fff',true);x+=w;}
+    let y=130;
+    rows.forEach(({store:s},i)=>{
+      const mainHeight=heights[i]-32,prog=calcProgress(s);ctx.fillStyle=i%2?'#f8fafc':'#fff';ctx.fillRect(20,y,width-40,heights[i]);
+      names[i].forEach((line,j)=>text(line,28,y+23+j*20,14,'#333',true));
+      const date=k=>materialDay(s[k])===null?'未设置':s[k];
+      text(date('预估验收日期'),278,y+24,12,'#0958d9');text(date('预估开业日期'),408,y+24,12,'#0958d9');
+      let nx=530;
+      phases.forEach((p,pi)=>{const w=phaseWidths[pi]/p.steps.length;p.steps.forEach((step,j)=>{const state=nodeState(s,step.name,prog);ctx.fillStyle=state==='done'?'#52c41a':state==='current'?'#1677ff':'#eee';ctx.fillRect(nx+j*w,y+7,w-2,27);text(state==='done'?'✓':state==='current'?'→':'·',nx+j*w+5,y+26,12,state==='todo'?'#888':'#fff');});nx+=phaseWidths[pi];});
+      text(info(s),28,y+mainHeight+17,12,'#666');ctx.fillStyle='#e5e7eb';ctx.fillRect(20,y+heights[i]-1,width-40,1);y+=heights[i];
+    });
+    if(!rows.length)text('暂无符合条件的筹建门店',20,160);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('图片生成失败，请重试');
+    const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`门店进度概述_${mode}_${materialToday()}.png`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  } catch(error){alert('截图失败：'+error.message);}
+  finally{button.disabled=false;button.textContent=original;}
+}
+
 function renderStoreModeTag(value) {
   const mode = typeof value === 'string' ? value.trim() : '';
   const label = ['新模式', '老模式'].includes(mode) ? mode : '模式未设置';
@@ -4013,6 +4104,7 @@ function render() {
   
   // 先更新所有门店的状态（根据当前进度）- 必须在 filtered() 之前调用
   updateAllStoresStatus();
+  renderCompactProgress();
   
   const stores = filtered();
   
