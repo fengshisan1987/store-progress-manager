@@ -2322,6 +2322,12 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
       <div id="storeTypeDropdownItems" style="padding:4px;"></div>
     </div>
   </div>
+  <select id="storeModeFilter" class="filter-btn" aria-label="门店模式" onchange="setStoreModeFilter(this.value)" style="max-width:100%;cursor:pointer;">
+    <option value="all">门店模式：全部</option>
+    <option value="新模式">门店模式：新模式</option>
+    <option value="老模式">门店模式：老模式</option>
+    <option value="unset">门店模式：模式未设置</option>
+  </select>
   <!-- 工程负责人下拉 -->
   <div class="dropdown-filter" id="engineerDropdown" style="position:relative;">
     <button class="filter-btn" onclick="toggleEngineerDropdown()">工程负责人：全部 ▼</button>
@@ -3648,6 +3654,13 @@ function generateMaterialOverdueReminders(store) { return renderMaterialReminder
 // ── 过滤状态 ──────────────────────────────────────────────────────────────────
 let curRegion = 'all', curStatus = 'all', curStoreType = 'all', curEngineer = 'all', curRenovationType = 'all', curTeam = 'all';
 let curOpeningDateStart = '', curOpeningDateEnd = '';
+let curStoreMode = 'all';
+function setStoreModeFilter(mode) {
+  if (!['all','新模式','老模式','unset'].includes(mode)) return;
+  curStoreMode = mode;
+  closeAllDropdowns();
+  render();
+}
 
 function filtered() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -3667,6 +3680,8 @@ function filtered() {
     } else {
       ms = s['门店状态'] === curStatus;
     }
+    const mode = typeof s['门店模式'] === 'string' ? s['门店模式'].trim() : '';
+    const mmode = curStoreMode === 'all' || (curStoreMode === 'unset' ? !['新模式','老模式'].includes(mode) : mode === curStoreMode);
     const mt = curStoreType === 'all' || s['门店类型'] === curStoreType;
     const me = curEngineer === 'all' || s['工程负责人'] === curEngineer;
     const mrt = curRenovationType === 'all' || s['装修形式'] === curRenovationType;
@@ -3683,7 +3698,7 @@ function filtered() {
         if (curOpeningDateEnd && openingDate > curOpeningDateEnd) mOpeningDate = false;
       }
     }
-    return mq && mr && ms && mt && me && mrt && mteam && mOpeningDate;
+    return mq && mr && ms && mt && me && mrt && mteam && mOpeningDate && mmode;
   });
   
   // 按"确认门店测量时间"日期从早到晚排序（设计阶段第一个节点）
