@@ -2206,6 +2206,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 .compact-info{gap:9px;padding:10px 12px 0;margin-top:8px;border-top:1px solid #f1f5f9;color:#64748b;font-size:11px}
 .compact-node{height:28px;border-radius:4px}.compact-node.todo{background:#edf0f4;color:#a4afbd}.compact-node.current{box-shadow:0 0 0 2px #dbeafe}
 .compact-name{display:flex;align-items:center;gap:8px}.compact-name-text{min-width:0;overflow-wrap:anywhere}.compact-name .store-mode-tag{font-weight:400}
+.signing-date-tag{flex-basis:100%;box-sizing:border-box;margin-top:3px;padding:4px 6px;border-radius:4px;background:#f0f5ff;color:#365486;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
@@ -4325,6 +4326,7 @@ function render() {
             <span class="area-tag">${store['门店面积'] ? store['门店面积'] + '㎡' : '面积未设置'}</span>
             <span class="team-tag">${store['施工队伍名称'] || store['推荐队伍名称'] || '未分配'}</span>
             <span class="manager-tag">${store['姓名'] || '未分配'}</span>
+            <span class="signing-date-tag">签约日期：${compactEscape(String(store['签约日期'] ?? '').trim() || '未设置')}</span>
           </div>
         </div>
         <div class="store-progress">
