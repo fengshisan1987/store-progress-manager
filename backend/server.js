@@ -115,6 +115,8 @@ function saveData(data) {
     fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
 
+const independentApi = require('./independent-api')(app, readAuthData);
+
 // ========== 认证相关 API ==========
 
 // 登录验证
@@ -127,6 +129,7 @@ app.post('/api/auth/login', (req, res) => {
     if (account) {
         res.json({ 
             success: true, 
+            independentToken: independentApi.issue(account),
             user: {
                 username: account.username,
                 role: account.role
@@ -280,7 +283,7 @@ app.post('/api/banner', (req, res) => {
 // 静态文件服务
 app.get('/', (req,res) => res.redirect('/jd/'));
 app.get('/jd/', (req,res) => res.sendFile(path.join(__dirname, '../进度管理系统.html')));
-for (const name of ['xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js']) {
+for (const name of ['xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','independent-core.js','independent-ui.js','independent-ui.css']) {
  app.get('/jd/'+name, (req,res) => res.sendFile(path.join(__dirname,'..',name)));
 }
 

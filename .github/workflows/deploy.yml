@@ -18,12 +18,14 @@ jobs:
           node-version: '16.20.2'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check backend/server.js
+      - run: node --check backend/independent-api.js && node --check backend/independent-store.js && node --check independent-core.js && node --check independent-ui.js
       - name: Package code only
         shell: bash
         run: |
           set -euo pipefail
           tar -czf program-only.tar.gz -- \
             进度管理系统.html xlsx.min.js echarts.min.js sync-core.js sync-client.js material-plan.js backend/server.js backend/sync-store.js \
+            independent-core.js independent-ui.js independent-ui.css backend/independent-api.js backend/independent-store.js \
             package.json package-lock.json node_modules
           sha256sum program-only.tar.gz > program-only.tar.gz.sha256
       - uses: actions/upload-artifact@v4

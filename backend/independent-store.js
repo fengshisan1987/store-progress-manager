@@ -1,0 +1,83 @@
+'use strict';
+const fs=require('fs'),crypto=require('crypto'),Core=require('../independent-core');
+const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
+module.exports=function(file){
+  function read(){const d=JSON.parse(fs.readFileSync(file,'utf8'));if(d.format!==1)throw Error('独立数据格式错误');return d;}
+  function publicData(d){const x=Core.copy(d);delete x.receipts;delete x.deletedRecords;for(const t of Object.values(x.tables)){delete t.source;delete t.nextSequence;}return x;}
+  function write(d){const tmp=file+'.tmp-'+crypto.randomUUID();let fd;try{fd=fs.openSync(tmp,'wx',0o600);fs.writeFileSync(fd,JSON.stringify(d));fs.fsyncSync(fd);fs.closeSync(fd);fd=null;fs.renameSync(tmp,file);}finally{if(fd!=null)fs.closeSync(fd);if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
+  function save(body,role){
+    if(!body||!['contracts','stores'].includes(body.table)||!['record','schema','delete'].includes(body.action))fail(400,'请求格式错误');
+    if(!['superadmin','admin'].includes(role))fail(403,'没有编辑权限');
+    if(body.action==='schema'&&role!=='superadmin')fail(403,'只有超级管理员可以修改列规则');
+    if(!/^[a-zA-Z0-9_-]{8,100}$/.test(body.requestId||''))fail(400,'请求编号无效');
+    let fd;try{fd=fs.openSync(file+'.lock','wx',0o600);}catch(e){if(e.code==='EEXIST')fail(503,'其他人正在保存，请稍后再试');throw e;}
+    try{
+      const data=read(),hash=crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');
+      const receipt=data.receipts.find(r=>r.id===body.requestId);if(receipt){if(receipt.hash!==hash)fail(409,'重复请求内容不一致');return publicData(data);}
+      const table=data.tables[body.table];
+      if(body.schemaVersion!==table.schemaVersion)fail(409,'列规则已被其他人修改。输入已保留，请关闭后重新打开，按新规则核对。');
+      if(body.action==='delete'){
+        const row=table.rows.find(r=>r.id===body.id);if(!row)fail(404,'记录不存在或已被删除，请刷新列表');
+        if(body.version!==row.version)fail(409,'此记录已被其他人修改，请刷新列表并核对后再删除。');
+        if(body.table==='contracts'){
+          const linked=data.tables.stores.rows.filter(r=>r.contractId===row.id);
+          if(linked.length)fail(409,'此合同仍被 '+linked.length+' 条门店信息引用，请先在门店信息中解除或更换合同关联，再删除。');
+        }
+        // Keep a private archive; deleting never renumbers or cascades into another table.
+        if(!data.deletedRecords)data.deletedRecords=[];
+        data.deletedRecords.push({table:body.table,row:Core.copy(row),deletedAt:new Date().toISOString()});
+        table.rows.splice(table.rows.indexOf(row),1);
+      }else if(body.action==='schema'){
+        const col=table.columns.find(c=>c.id===body.column?.id);if(!col)fail(400,'列不存在');
+        const p=body.column;if(!Object.hasOwn(Core.types,p.type))fail(400,'不支持的填写类型');
+        if(['contract','customer'].includes(p.type)&&(body.table!=='stores'||p.id!==(p.type==='contract'?'E':'F')))fail(400,'合同和姓名引用仅用于门店对应列');
+        if(p.type==='sequence'&&p.id!=='A')fail(400,'自动序号仅用于序号列');
+        if(!Array.isArray(p.options)||p.options.length>1000||p.options.some(x=>typeof x!=='string'||!x.trim()||x.length>1000))fail(400,'单选/多选选项无效');
+        if(['single','multi'].includes(p.type)&&!p.options.length)fail(400,'请至少设置一个选项');
+        if(p.type==='elapsed'&&(!table.columns.some(c=>c.id===p.start&&c.type==='date')||!table.columns.some(c=>c.id===p.end&&c.type==='date')||p.start===p.end))fail(400,'请设置两个不同的日期来源列');
+        // Preserve currently displayed generated values when switching to manual entry.
+        if(['elapsed','contract','customer'].includes(col.type)&&!['elapsed','contract','customer'].includes(p.type))for(const row of table.rows){row.values[col.id]=Core.value(data,body.table,row,col);row.version++;}
+        Object.assign(col,{type:p.type,required:!!p.required,help:String(p.help||'').slice(0,2000),options:[...new Set(p.options)],start:p.start,end:p.end});table.schemaVersion++;
+      }else{
+        if(!body.values||typeof body.values!=='object'||Array.isArray(body.values))fail(400,'记录内容无效');
+        const old=body.id?table.rows.find(r=>r.id===body.id):null;
+        if(body.id&&!old)fail(404,'记录不存在');
+        if(old&&body.version!==old.version)fail(409,'此记录已被其他人修改。你的输入已保留，请复制需要的内容后重新打开核对。');
+        const row=old?Core.copy(old):{id:crypto.randomUUID(),version:0,values:{},contractId:null};
+        const auto=['sequence','elapsed','customer'];
+        for(const c of table.columns){
+          if(auto.includes(c.type))continue;
+          const val=Object.hasOwn(body.values,c.id)?body.values[c.id]:row.values[c.id]??'';
+          if(!(typeof val==='string'||Array.isArray(val)&&val.length<=1000&&val.every(v=>typeof v==='string'))||Core.text(val).length>20000)fail(400,c.label+'内容格式错误或过长');
+          row.values[c.id]=val;
+        }
+        if(!old&&table.columns.find(c=>c.id==='A').type==='sequence'){const seq=String(table.nextSequence++);row.values.A=body.table==='stores'?seq.padStart(5,'0'):seq;}
+        if(/^\d+$/.test(row.values.A||'')&&Number.isSafeInteger(Number(row.values.A)))table.nextSequence=Math.max(table.nextSequence,Number(row.values.A)+1);
+        if(body.table==='stores'&&table.columns.some(c=>['contract','customer'].includes(c.type))){
+          const manualContract=table.columns.find(c=>c.id==='E').type!=='contract';
+          const autoName=table.columns.find(c=>c.id==='F').type==='customer';
+          const id=manualContract&&(!old||row.values.E!==old.values.E)?null:body.contractId||null;
+          const linked=id?data.tables.contracts.rows.find(r=>r.id===id):null;
+          if(id&&!linked)fail(400,'所选合同不存在，请刷新合同列表');
+          row.contractId=id;
+          if(linked){row.values.E=linked.values.C||'';if(autoName)row.values.F=linked.values.B||'';}
+          else if(!old||row.values.E!==old.values.E||old.contractId){
+            const matches=row.values.E?data.tables.contracts.rows.filter(r=>r.values.C===row.values.E):[];
+            if(matches.length===1){row.contractId=matches[0].id;if(autoName)row.values.F=matches[0].values.B||'';}
+            else if(row.values.E)fail(400,'请从合同选择框选择具体合同，不能自动匹配多条或不存在的编号');
+            else if(autoName)row.values.F='';
+          }
+        }
+        for(const c of table.columns){
+          const v=Core.value(data,body.table,row,c),err=Core.fieldError(c,v);
+          const changed=!old||JSON.stringify(Core.value(data,body.table,old,c))!==JSON.stringify(v);
+          if(err&&changed)fail(400,c.label+'：'+err);
+          if(c.type==='elapsed'){const a=Core.day(row.values[c.start]),b=Core.day(row.values[c.end]);if(a!==null&&b!==null&&b<a&&(!old||row.values[c.start]!==old.values[c.start]||row.values[c.end]!==old.values[c.end]))fail(400,c.label+'：结束日期不能早于开始日期');}
+        }
+        row.version++;if(old)table.rows[table.rows.indexOf(old)]=row;else table.rows.push(row);
+      }
+      data.revision++;data.receipts.push({id:body.requestId,hash});data.receipts=data.receipts.slice(-256);write(data);return publicData(data);
+    }finally{fs.closeSync(fd);fs.unlinkSync(file+'.lock');}
+  }
+  return {get:()=>publicData(read()),save};
+};

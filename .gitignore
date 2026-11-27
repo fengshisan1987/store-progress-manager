@@ -9,3 +9,8 @@ node_modules/
 
 # 备份目录（只在本地生成，不提交到Git）
 /backup/
+
+# Private runtime data for independent modules (seeded outside Git)
+/backend/independent-data.json*
+/backend/auth.json
+/backend/banner.json

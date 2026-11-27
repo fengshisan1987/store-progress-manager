@@ -2213,6 +2213,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <script src="./sync-client.js?v=20261020-acceptance"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
+<link rel="stylesheet" href="independent-ui.css?v=20261127-independent">
 </head>
 <body>
 
@@ -8884,6 +8885,8 @@ async function handleLogin() {
     
     if (result.success) {
       // 登录成功
+      window.IndependentUI?.reset();
+      if(result.independentToken) sessionStorage.setItem('independent_token',result.independentToken);
       localStorage.setItem('auth_current_user', JSON.stringify({
         username: result.user.username,
         role: result.user.role,
@@ -8910,6 +8913,7 @@ async function handleLogin() {
 
 // 退出登录
 function logout() {
+  window.IndependentUI?.reset();
   localStorage.removeItem('auth_current_user');
   closeSecuritySettings();
   stopSyncPolling(); // 停止数据同步轮询
@@ -10454,6 +10458,7 @@ function switchFinanceSubTab(tab) {
 
 // 切换签约信息相关子tab
 function switchContractSubTab(tab) {
+  if(tab === 'detail') window.IndependentUI?.open('contracts');
   const detailBtn = document.getElementById('contract-subtab-detail');
   const dashboardBtn = document.getElementById('contract-subtab-dashboard');
   const detailPanel = document.getElementById('contract-subtab-detail-panel');
@@ -10492,6 +10497,7 @@ function switchPromotionSubTab(tab) {
 
 // 切换门店信息相关子tab
 function switchStoreInfoSubTab(tab) {
+  if(tab === 'detail') window.IndependentUI?.open('stores');
   const detailBtn = document.getElementById('storeinfo-subtab-detail');
   const dashboardBtn = document.getElementById('storeinfo-subtab-dashboard');
   const detailPanel = document.getElementById('storeinfo-subtab-detail-panel');
@@ -15723,5 +15729,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
+<script src="independent-core.js?v=20261127-independent"></script>
+<script src="independent-ui.js?v=20261127-independent"></script>
 </body>
 </html>
