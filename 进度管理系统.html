@@ -2280,7 +2280,9 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 
 <!-- Tab 导航栏 -->
 <div class="tab-nav" id="tabNav">
+  <div class="tab-item" data-tab="promotion" onclick="switchTab('promotion')" id="tabPromotionNav">📣 推广信息相关</div>
   <div class="tab-item" data-tab="contract" onclick="switchTab('contract')" id="tabContractNav" style="display:none;">📝 签约信息相关</div>
+  <div class="tab-item" data-tab="storeinfo" onclick="switchTab('storeinfo')" id="tabStoreInfoNav">🏪 门店信息相关</div>
   <div class="tab-item active" data-tab="detail" onclick="switchTab('detail')">📋 筹建门店进度相关</div>
   <div class="tab-item" data-tab="maintenance" onclick="switchTab('maintenance')" id="tabMaintenanceNav" style="display:none;">🔧 维保相关</div>
   <div class="tab-item" data-tab="finance" onclick="switchTab('finance')" id="tabFinanceNav" style="display:none;">💰 工程结算相关</div>
@@ -2669,6 +2671,37 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
   </div>
 </div>
 
+<!-- 推广信息相关 -->
+<div id="tab-promotion" class="tab-content">
+  <div style="padding:20px;">
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
+      <div style="font-size:18px;font-weight:600;color:#333;">📣 推广信息相关</div>
+      <div style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
+        <button id="promotion-subtab-detail" onclick="switchPromotionSubTab('detail')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;">推广信息明细</button>
+        <button id="promotion-subtab-dashboard" onclick="switchPromotionSubTab('dashboard')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;">推广信息看板</button>
+      </div>
+    </div>
+
+    <!-- 推广信息明细子tab -->
+    <div id="promotion-subtab-detail-panel" style="display:block;">
+      <div style="text-align:center;padding:80px 20px;color:#999;">
+        <div style="font-size:48px;margin-bottom:16px;">📄</div>
+        <div style="font-size:16px;margin-bottom:8px;">推广信息明细</div>
+        <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
+      </div>
+    </div>
+
+    <!-- 推广信息看板子tab -->
+    <div id="promotion-subtab-dashboard-panel" style="display:none;">
+      <div style="text-align:center;padding:80px 20px;color:#999;">
+        <div style="font-size:48px;margin-bottom:16px;">📊</div>
+        <div style="font-size:16px;margin-bottom:8px;">推广信息看板</div>
+        <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Tab 5: 签约信息相关 -->
 <div id="tab-contract" class="tab-content">
   <div style="padding:20px;">
@@ -2694,6 +2727,37 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
       <div style="text-align:center;padding:80px 20px;color:#999;">
         <div style="font-size:48px;margin-bottom:16px;">📊</div>
         <div style="font-size:16px;margin-bottom:8px;">签约信息看板</div>
+        <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 门店信息相关 -->
+<div id="tab-storeinfo" class="tab-content">
+  <div style="padding:20px;">
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
+      <div style="font-size:18px;font-weight:600;color:#333;">🏪 门店信息相关</div>
+      <div style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
+        <button id="storeinfo-subtab-detail" onclick="switchStoreInfoSubTab('detail')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;">门店信息明细</button>
+        <button id="storeinfo-subtab-dashboard" onclick="switchStoreInfoSubTab('dashboard')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;">门店信息看板</button>
+      </div>
+    </div>
+
+    <!-- 门店信息明细子tab -->
+    <div id="storeinfo-subtab-detail-panel" style="display:block;">
+      <div style="text-align:center;padding:80px 20px;color:#999;">
+        <div style="font-size:48px;margin-bottom:16px;">📄</div>
+        <div style="font-size:16px;margin-bottom:8px;">门店信息明细</div>
+        <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
+      </div>
+    </div>
+
+    <!-- 门店信息看板子tab -->
+    <div id="storeinfo-subtab-dashboard-panel" style="display:none;">
+      <div style="text-align:center;padding:80px 20px;color:#999;">
+        <div style="font-size:48px;margin-bottom:16px;">📊</div>
+        <div style="font-size:16px;margin-bottom:8px;">门店信息看板</div>
         <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
       </div>
     </div>
@@ -5329,6 +5393,14 @@ function switchTab(tabName) {
   }
 
   // 如果切换到签约信息 tab，重置子tab
+  if (tabName === 'promotion') {
+    switchPromotionSubTab('detail');
+  }
+
+  if (tabName === 'storeinfo') {
+    switchStoreInfoSubTab('detail');
+  }
+
   if (tabName === 'contract') {
     switchContractSubTab('detail');
   }
@@ -10386,6 +10458,44 @@ function switchContractSubTab(tab) {
   const dashboardBtn = document.getElementById('contract-subtab-dashboard');
   const detailPanel = document.getElementById('contract-subtab-detail-panel');
   const dashboardPanel = document.getElementById('contract-subtab-dashboard-panel');
+  if (tab === 'detail') {
+    detailBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;';
+    dashboardBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;';
+    detailPanel.style.display = 'block';
+    dashboardPanel.style.display = 'none';
+  } else {
+    detailBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;';
+    dashboardBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;';
+    detailPanel.style.display = 'none';
+    dashboardPanel.style.display = 'block';
+  }
+}
+
+// 切换推广信息相关子tab
+function switchPromotionSubTab(tab) {
+  const detailBtn = document.getElementById('promotion-subtab-detail');
+  const dashboardBtn = document.getElementById('promotion-subtab-dashboard');
+  const detailPanel = document.getElementById('promotion-subtab-detail-panel');
+  const dashboardPanel = document.getElementById('promotion-subtab-dashboard-panel');
+  if (tab === 'detail') {
+    detailBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;';
+    dashboardBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;';
+    detailPanel.style.display = 'block';
+    dashboardPanel.style.display = 'none';
+  } else {
+    detailBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;';
+    dashboardBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;';
+    detailPanel.style.display = 'none';
+    dashboardPanel.style.display = 'block';
+  }
+}
+
+// 切换门店信息相关子tab
+function switchStoreInfoSubTab(tab) {
+  const detailBtn = document.getElementById('storeinfo-subtab-detail');
+  const dashboardBtn = document.getElementById('storeinfo-subtab-dashboard');
+  const detailPanel = document.getElementById('storeinfo-subtab-detail-panel');
+  const dashboardPanel = document.getElementById('storeinfo-subtab-dashboard-panel');
   if (tab === 'detail') {
     detailBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;';
     dashboardBtn.style.cssText = 'padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;';
