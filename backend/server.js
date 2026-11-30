@@ -19,7 +19,8 @@ app.use((req, res, next) => {
 const DATA_FILE = path.join(__dirname, 'data.json');
 const AUTH_FILE = path.join(__dirname, 'auth.json');
 const BANNER_FILE = path.join(__dirname, 'banner.json');
-const syncStore = require('./sync-store')(DATA_FILE);
+const constructionLinks = require('./construction-links')(__dirname);
+const syncStore = constructionLinks.sync;
 
 // 默认账号配置
 const DEFAULT_ACCOUNTS = [
@@ -115,7 +116,7 @@ function saveData(data) {
     fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
 
-const independentApi = require('./independent-api')(app, readAuthData);
+const independentApi = require('./independent-api')(app, readAuthData, constructionLinks);
 
 // ========== 认证相关 API ==========
 
@@ -257,7 +258,7 @@ app.get('/api/data', (req, res) => {
 
 // 保存数据
 app.post('/api/data', (req, res) => {
-    try { res.json(syncStore.save(req.body)); }
+    try { res.json(syncStore.save(req.body, {actor:independentApi.user(req)})); }
     catch(e) { res.status(e.status || 500).json({success:false,message:e.status?e.message:'保存失败，原数据保留，请稍后重试',conflicts:e.conflicts,data:e.data}); }
 });
 
@@ -283,7 +284,7 @@ app.post('/api/banner', (req, res) => {
 // 静态文件服务
 app.get('/', (req,res) => res.redirect('/jd/'));
 app.get('/jd/', (req,res) => res.sendFile(path.join(__dirname, '../进度管理系统.html')));
-for (const name of ['xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','independent-core.js','independent-ui.js','independent-ui.css']) {
+for (const name of ['xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
  app.get('/jd/'+name, (req,res) => res.sendFile(path.join(__dirname,'..',name)));
 }
 

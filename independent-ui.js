@@ -44,8 +44,14 @@
   }
   function button(label,fn,cls=''){const b=document.createElement('button');b.type='button';b.className='im-btn '+cls;b.textContent=label;b.onclick=fn;return b;}
   function active(key){return document.getElementById(key==='contracts'?'tab-contract':'tab-storeinfo')?.classList.contains('active');}
+  function revealGeneratedStore(key){
+    const id=readPreference('independent_new_store');
+    if(key!=='stores'||!active(key)||!id||!data.tables.stores.rows.some(row=>row.id===id))return false;
+    states.stores.search='';states.stores.filters={};states.stores.page=1;states.stores.view.top=0;states.stores.view.pageY=0;selections.stores.clear();
+    sessionStorage.removeItem('independent_new_store');remember('stores');return true;
+  }
   function render(key,capture=true){
-    const root=document.getElementById(panels[key]);if(!root||!data)return;if(capture)captureView(key);restoring.add(key);root.classList.add('im-root');
+    const root=document.getElementById(panels[key]);if(!root||!data)return;const revealed=revealGeneratedStore(key);if(capture&&!revealed)captureView(key);restoring.add(key);root.classList.add('im-root');
     root.innerHTML='<div class="im-toolbar"></div><div class="im-bulkbar"></div><div class="im-summary"></div><div class="im-table-wrap"></div><div class="im-pagination"></div>';
     const bar=root.querySelector('.im-toolbar'),search=document.createElement('input');search.className='im-search';search.placeholder='搜索全部列…';search.setAttribute('aria-label','搜索'+names[key]);search.value=states[key].search;
     search.oninput=()=>{selections[key].clear();states[key].search=search.value;states[key].page=1;drawRows(key,{top:true});};bar.append(search,button('新增记录',()=>editRecord(key)),button('刷新',()=>reload(key)),button('清除筛选与排序',()=>{selections[key].clear();Object.assign(states[key],{search:'',filters:{},sort:null,page:1});search.value='';drawRows(key,{top:true});}));
@@ -86,7 +92,7 @@
     state.filters=Object.fromEntries(Object.entries(state.filters).filter(([id])=>table.columns.some(c=>c.id===id)));if(state.sort&&!table.columns.some(c=>c.id===state.sort.id))state.sort=null;
     const frozenColumns=state.frozen.map(id=>table.columns.find(c=>c.id===id)),otherColumns=table.columns.filter(c=>!state.frozen.includes(c.id)),columns=[...frozenColumns,...otherColumns];
     root.querySelector('.im-freeze-reset').disabled=!state.frozen.length;
-    root.querySelector('.im-summary').textContent=`共 ${table.rows.length} 条，当前符合条件 ${rows.length} 条。每列可筛选、排序、冻结；“待核对”可点击查看原因。`;
+    root.querySelector('.im-summary').textContent=`共 ${table.rows.length} 条，当前符合条件 ${rows.length} 条。每列可筛选、排序、冻结；“待核对”可点击查看原因。`+(key==='stores'?' 自动生成的门店置顶（新生成的在前），其余记录按所选排序显示。':'');
     const grid=document.createElement('table');grid.className='im-table';grid.innerHTML='<thead><tr></tr></thead><tbody></tbody>';
     const header=grid.querySelector('thead tr'),editHeader=document.createElement('th');editHeader.className='im-edit-col im-frozen-end';editHeader.textContent='编辑 / 核对';frozenCell(editHeader,'edit');
     const pageSelectLabel=document.createElement('label'),pageSelect=document.createElement('input');pageSelect.type='checkbox';pageSelect.className='im-page-select';pageSelect.setAttribute('aria-label','全选本页'+names[key]);pageSelectLabel.className='im-page-select-label';pageSelectLabel.append(pageSelect,document.createTextNode('本页全选'));editHeader.append(pageSelectLabel);
@@ -171,9 +177,10 @@
   }
   function editSelected(key){
     const context=selectedDialog(key,'批量编辑');if(!context)return;const {d,table,rows,targets}=context;
-    const note=document.createElement('p');note.className='im-banner';note.textContent='将统一修改 '+rows.length+' 条记录。仅勾选的字段会更新，未勾选的字段保留；序号和自动计算、自动匹配的字段按原规则处理。';d.body.append(note);
+    const linkedRows=key==='stores'&&rows.some(row=>row.constructionId);
+    const note=document.createElement('p');note.className='im-banner';note.textContent='将统一修改 '+rows.length+' 条记录。仅勾选的字段会更新，未勾选的字段保留；序号和自动计算、自动匹配的字段按原规则处理。'+(linkedRows?' 选中记录包含已关联的筹建门店，合同请在筹建门店中修改。':'');d.body.append(note);
     const fields=document.createElement('div');fields.className='im-fields';d.body.append(fields);const editors=[];
-    for(const col of table.columns.filter(col=>col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type))){
+    for(const col of table.columns.filter(col=>col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type)&&!(linkedRows&&['E','F'].includes(col.id)))){
       const field=document.createElement('div');field.className='im-field im-bulk-field';field.dataset.columnId=col.id;
       const useLabel=document.createElement('label'),use=document.createElement('input');use.type='checkbox';use.className='im-bulk-use';use.setAttribute('aria-label','批量修改：'+col.label);useLabel.className='im-bulk-field-label';useLabel.append(use,document.createTextNode(col.label));
       const editor=document.createElement('div');editor.className='im-bulk-editor';const clearLabel=document.createElement('label'),clear=document.createElement('input');clear.type='checkbox';clear.className='im-bulk-clear';clear.setAttribute('aria-label','清空：'+col.label);clearLabel.className='im-bulk-clear-label';clearLabel.append(clear,document.createTextNode('清空此字段'));
@@ -227,7 +234,7 @@
     function capture(){for(const [col,read] of inputs)draft.values[col.id]=read();updateComputed();}
     for(const col of table.columns){
       const field=document.createElement('label');field.className='im-field';field.innerHTML=`<span>${esc(col.label)}${col.required?' *':''}</span>`;const v=C.value(data,key,draft,col);grid.append(field);
-      if(['sequence','elapsed','customer'].includes(col.type)){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
+      if((['sequence','elapsed','customer'].includes(col.type)&&!(col.id==='A'&&original?.manualSequence))||(original?.constructionId&&['E','F'].includes(col.id))){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
       else if(col.type==='contract'){
         field.classList.add('im-full');const selected=document.createElement('div');selected.className='im-note';const query=document.createElement('input');query.placeholder='搜索合同编号、客户姓名或签约日期';query.setAttribute('aria-label','搜索客户合同');const results=document.createElement('div');results.className='im-contract-results';
         function choose(row){draft.contractId=row?.id||null;draft.values[col.id]=row?.values.C||'';selected.textContent=row?`已选：${row.values.C||'无编号'} · ${row.values.B||'无姓名'} · ${row.values.E||'无签约日期'}`:'未选择合同';query.value='';results.replaceChildren();d.dirty=true;updateComputed();}
@@ -242,7 +249,7 @@
       }else{
         const multiline=col.type==='text'&&(C.text(v).includes('\n')||C.text(v).length>100),input=document.createElement(multiline?'textarea':'input');if(!multiline)input.type=col.type==='date'&&(!v||C.day(v)!==null)?'date':'text';if(col.type==='number')input.inputMode='decimal';input.value=C.text(v);if(col.type==='date')input.placeholder='YYYY-MM-DD';field.append(input);inputs.set(col,()=>input.value);input.oninput=capture;
       }
-      const help=document.createElement('small');help.textContent=col.help||C.types[col.type];field.append(help);
+      const help=document.createElement('small');help.textContent=original?.manualSequence&&col.id==='A'?'手动填写序号，系统不会自动编号':original?.constructionId&&['E','F'].includes(col.id)?'已关联筹建门店，合同请在筹建门店中修改':col.help||C.types[col.type];field.append(help);
     }
     updateComputed();const submit=button('保存',()=>{} ,'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();capture();save(d,{action:'record',table:key,schemaVersion,id:original?.id,version:original?.version,values:draft.values,contractId:draft.contractId});};
   }
@@ -275,11 +282,12 @@
   }
   function rememberTab(tab){writePreference('independent_last_tab',['contract','storeinfo'].includes(tab)?tab:null);}
   window.IndependentUI={
+    revealGeneratedStore:id=>{if(typeof id==='string')writePreference('independent_new_store',id);},
     open:key=>{const wasCurrent=currentKey===key;currentKey=key;if(data)render(key,wasCurrent);reload(key);},
     beforeTabSwitch:tab=>{captureVisible();currentKey=null;rememberTab(tab);},
     beforeSubTab:(key,tab)=>{captureView(key);currentKey=null;rememberTab(tab==='detail'?(key==='contracts'?'contract':'storeinfo'):null);},
     restoreTab:()=>{const tab=readPreference('independent_last_tab');if(['contract','storeinfo'].includes(tab))window.switchTab?.(tab);},
-    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
+    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');sessionStorage.removeItem('independent_new_store');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
   };
   window.addEventListener('scroll',()=>{if(!dialog)captureVisible();},{passive:true});
   window.addEventListener('pagehide',captureVisible);

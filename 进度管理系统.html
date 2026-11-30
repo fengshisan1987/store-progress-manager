@@ -2223,10 +2223,11 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261130-basic-fields"></script>
+<script src="./sync-client.js?v=20261130-contract-release"></script>
+<script src="./construction-links-ui.js?v=20261130-contract-release"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
-<link rel="stylesheet" href="independent-ui.css?v=20261130-bulk">
+<link rel="stylesheet" href="independent-ui.css?v=20261130-contract-release">
 </head>
 <body>
 
@@ -5492,10 +5493,11 @@ if (!Array.isArray(BASIC_FIELDS)) {
 // 系统字段与自定义字段共用显示清单；自定义字段的 key 保持历史数据对应关系。
 const SYSTEM_BASIC_FIELDS = [
   {id:'seName', key:'门店', name:'门店名称', type:'text', required:true, system:true, description:'必填，填写门店名称'},
-  {id:'sePerson', key:'姓名', name:'负责人', type:'text', required:true, system:true, description:'必填，填写负责人姓名'},
+  {id:'sePerson', key:'姓名', name:'负责人', type:'text', required:true, system:true, description:'选择合同后自动关联签约信息中的客户姓名；历史未关联门店可手动填写'},
   {id:'seRegion', key:'区域', name:'区域', type:'region', required:true, system:true, description:'必填，从已有区域选择，也可填写新区域'},
   {id:'seStatus', key:'门店状态', name:'门店状态', type:'status', system:true, description:'按筹建进度自动计算；仅“已弃店”可手动设置'}
 ];
+const CONTRACT_BASIC_FIELD = {id:'seContractLink',key:'合同编号',name:'合同编号',type:'contract',system:true,description:'新增必选已有合同；保存后关联门店明细，序号留空手动填写'};
 function basicFieldKey(field) { return field.key || field.name; }
 function basicFieldEscape(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5504,7 +5506,7 @@ function sortedBasicFields(fields = BASIC_FIELDS) {
   return [...fields].sort((a,b) => (a.sort || 0) - (b.sort || 0));
 }
 function storeBasicFieldSchema(fields = BASIC_FIELDS) {
-  return [...SYSTEM_BASIC_FIELDS.slice(0,3), ...sortedBasicFields(fields), SYSTEM_BASIC_FIELDS[3]];
+  return [...SYSTEM_BASIC_FIELDS.slice(0,3), CONTRACT_BASIC_FIELD, ...sortedBasicFields(fields).filter(f=>basicFieldKey(f)!=='合同编号'), SYSTEM_BASIC_FIELDS[3]];
 }
 function basicFieldOptions(field) {
   return [...new Set(String(field.options || '').split(/[,，]/).map(o=>o.trim()).filter(Boolean))];
@@ -5514,7 +5516,9 @@ function renderBasicField(field, store) {
   const controlStyle='width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;background:#fff;';
   const inputId=field.system ? field.id : 'bf_'+field.id;
   let inputHtml='';
-  if (field.type === 'region') {
+  if (field.type === 'contract') {
+    inputHtml='<div id="seContractLink"></div>';
+  } else if (field.type === 'region') {
     const regions=[...new Set([...STORES.map(s=>s['区域']),value].filter(Boolean))].sort();
     inputHtml=`<select id="seRegion" style="${controlStyle}" aria-required="true">
       <option value="">请选择区域</option>${regions.map(r=>`<option value="${esc(r)}" ${r===value?'selected':''}>${esc(r)}</option>`).join('')}
@@ -5539,12 +5543,14 @@ function renderBasicField(field, store) {
     inputHtml=`<input type="text" id="${esc(inputId)}" value="${esc(value)}" placeholder="请输入${esc(field.name)}" ${field.required?'aria-required="true"':''} style="${controlStyle}">`;
   }
   return `<div class="basic-field-item" data-field-id="${esc(field.id)}" data-field-key="${esc(key)}">
-    <label class="basic-field-label" for="${esc(inputId)}" style="display:block;font-size:13px;color:#555;margin-bottom:6px;">${esc(field.name)}${field.required?' <span style="color:#ff4d4f;">*</span>':''}</label>${inputHtml}</div>`;
+    <label class="basic-field-label" for="${esc(inputId)}" style="display:block;font-size:13px;color:#555;margin-bottom:6px;">${esc(field.name)}${(field.required||field.type==='contract'&&(!store._syncId||store._contractLink))?' <span style="color:#ff4d4f;">*</span>':''}</label>${inputHtml}</div>`;
 }
 function renderBasicFields(store) {
   return storeBasicFieldSchema().map(field=>renderBasicField(field,store)).join('');
 }
 function readBasicFieldValue(field) {
+  const derived=[...document.querySelectorAll('#basicFieldsContainer .basic-field-item')].find(item=>item.dataset.fieldKey===basicFieldKey(field))?.querySelector('input[data-contract-derived]');
+  if(derived)return derived.value;
   const inputs=Array.from(document.getElementById('basicFieldsContainer')?.querySelectorAll('input') || []);
   if (field.type==='singlechoice') return inputs.find(i=>i.name==='bf_'+field.id && i.checked)?.value || '';
   if (field.type==='multiplechoice') return inputs.filter(i=>i.type==='checkbox' && i.dataset.fieldId===field.id && i.checked).map(i=>i.value).join(',');
@@ -7079,6 +7085,8 @@ function renderStoreEditorContent(store) {
     </div>
   `;
   
+  ConstructionLinksUI.mount(store);
+
   // 监听区域选择变化
   setTimeout(() => {
     const regionEl = document.getElementById('seRegion');
@@ -7249,6 +7257,8 @@ function refreshStoreEditorFields() {
 }
 
 function closeStoreEditor() {
+  if (!ConstructionLinksUI.canClose()) return;
+  ConstructionLinksUI.close();
   document.getElementById('storeEditorPanel').classList.remove('open');
   if (!document.getElementById('detailPanel').classList.contains('open') && !document.getElementById('nodeEditorPanel').classList.contains('open') && !document.getElementById('basicFieldSettingsPanel').classList.contains('open')) {
     document.getElementById('overlay').classList.remove('show');
@@ -7268,7 +7278,7 @@ function openBasicFieldSettings() {
   if (!isSuperAdmin()) { alert('只有超级管理员可以设置基本信息'); return; }
   if (_basicFieldsSaving) return;
   _editingBasicFieldsBase = JSON.parse(JSON.stringify(BASIC_FIELDS));
-  _editingBasicFields = sortedBasicFields().map(f=>({...f, key:basicFieldKey(f)}));
+  _editingBasicFields = sortedBasicFields().filter(f=>basicFieldKey(f)!=='合同编号').map(f=>({...f, key:basicFieldKey(f)}));
   _basicFieldsSaveAttempt = {};
   _basicFieldsMessage = '';
   renderBasicFieldSettings();
@@ -7295,7 +7305,7 @@ function renderBasicFieldSettings() {
   const typeLabels={text:'文本',singlechoice:'单选',multiplechoice:'多选',region:'区域选择',status:'自动状态'};
   const fieldsHtml=storeBasicFieldSchema(_editingBasicFields).map(field=>{
     const index=_editingBasicFields.indexOf(field);
-    const description=field.system ? field.description : (field.type==='singlechoice'||field.type==='multiplechoice' ? '选项：'+(basicFieldOptions(field).join('、') || '未设置') : '填写文本内容');
+    const description=field.system ? field.description : basicFieldKey(field)==='签约日期' ? '选择合同后自动关联客户签约日期；历史未关联门店按原填写规则' : (field.type==='singlechoice'||field.type==='multiplechoice' ? '选项：'+(basicFieldOptions(field).join('、') || '未设置') : '填写文本内容');
     return `<div class="settings-field-item" data-field-key="${esc(basicFieldKey(field))}">
       <div class="bf-setting-info"><div class="bf-setting-title"><strong>${esc(field.name)}</strong>
         <span class="bf-setting-badge">${field.system?'系统字段':(typeLabels[field.type]||'文本')}</span>
@@ -7337,7 +7347,7 @@ function renderBasicFieldSettings() {
 }
 function validateBasicFieldSettings(fields) {
   const names=new Set(),keys=new Set(),ids=new Set();
-  const reserved=new Set([...SYSTEM_BASIC_FIELDS.flatMap(f=>[f.name,f.key]),'__proto__','constructor','prototype',...PHASES.flatMap(p=>p.steps.map(s=>s.name))]);
+  const reserved=new Set(['合同编号',...SYSTEM_BASIC_FIELDS.flatMap(f=>[f.name,f.key]),'__proto__','constructor','prototype',...PHASES.flatMap(p=>p.steps.map(s=>s.name))]);
   for (const field of fields) {
     const key=basicFieldKey(field);
     if (!field.name || !key || !field.id) throw Error('字段名称不能为空');
@@ -7421,7 +7431,7 @@ async function saveBasicFieldSettings() {
 function exportBasicFieldConfig() {
   const config = {
     basicFields: _editingBasicFields,
-    systemFields: SYSTEM_BASIC_FIELDS,
+    systemFields: storeBasicFieldSchema([]),
     exportTime: new Date().toISOString(),
     version: '2.0'
   };
@@ -7462,8 +7472,9 @@ async function saveStore() {
   const regionSelect = regionSelectEl.value;
   const regionNew = regionNewEl ? regionNewEl.value.trim() : '';
   const region = regionSelect === '__new__' ? regionNew : regionSelect;
-  if (!name || !person || !region) {
-    alert('请填写完整信息（门店名称、负责人、区域）');
+  const needsLink = _editingStoreIdx === null || !!STORES[_editingStoreIdx]._contractLink || ConstructionLinksUI.hasSelection();
+  if (!name || (!needsLink && !person) || !region) {
+    alert(needsLink?'请填写门店名称和区域，负责人会根据所选合同自动带入':'请填写完整信息（门店名称、负责人、区域）');
     return false;
   }
   
@@ -7478,7 +7489,7 @@ async function saveStore() {
   }
   
   const basicFieldValues = {};
-  BASIC_FIELDS.forEach(field => { basicFieldValues[basicFieldKey(field)] = readBasicFieldValue(field); });
+  BASIC_FIELDS.filter(field=>basicFieldKey(field)!=='合同编号').forEach(field => { basicFieldValues[basicFieldKey(field)] = readBasicFieldValue(field); });
   
   const storeData = { 
     '门店': name, 
@@ -7488,19 +7499,15 @@ async function saveStore() {
     ...basicFieldValues
   };
   
-  if (_editingStoreIdx !== null) {
-    // 编辑现有门店 - 保留原有进度节点数据
-    STORES[_editingStoreIdx] = { ...STORES[_editingStoreIdx], ...storeData };
+  if (needsLink) {
+    const result = await ConstructionLinksUI.save(storeData);
+    _editingStoreIdx = STORES.findIndex(row=>row._syncId===result.storeId);
   } else {
-    // 添加新门店
-    storeData._finance = {};
-    STORES.push(storeData);
-    _editingStoreIdx = STORES.length - 1;
+    // Historical unlinked records remain unlinked until a contract is explicitly chosen.
+    STORES[_editingStoreIdx] = { ...STORES[_editingStoreIdx], ...storeData };
+    await saveStores();
   }
-  
-  // 保存到服务器
-  await saveStores();
-  
+
   // 重新初始化区域按钮
   initRegionButtons();
   render();
@@ -7631,11 +7638,14 @@ async function deleteStore(storeIdx) {
     return;
   }
   
-  if (confirm(`确定删除门店「${STORES[storeIdx]['门店']}」吗？此操作不可恢复。`)) {
-    STORES.splice(storeIdx, 1);
-    await saveStores();
-    initRegionButtons();
-    render();
+  const store = STORES[storeIdx];
+  if (confirm(`确定删除门店「${store['门店']}」吗？${store._contractLink ? '关联的门店信息明细会保留，只解除关联。' : '此操作不可恢复。'}`)) {
+    try {
+      if (store._contractLink) await deleteLinkedConstructionStore(store._syncId);
+      else { STORES.splice(storeIdx, 1); await saveStores(); }
+      initRegionButtons();
+      render();
+    } catch(e) { if (!e.syncHandled) alert(e.message); }
   }
 }
 
@@ -15496,7 +15506,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script src="independent-core.js?v=20261130-bulk"></script>
-<script src="independent-ui.js?v=20261130-bulk"></script>
+<script src="independent-core.js?v=20261130-contract-release"></script>
+<script src="independent-ui.js?v=20261130-contract-release"></script>
 </body>
 </html>
