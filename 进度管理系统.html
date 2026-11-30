@@ -2213,7 +2213,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <script src="./sync-client.js?v=20261020-acceptance"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
-<link rel="stylesheet" href="independent-ui.css?v=20261127-independent">
+<link rel="stylesheet" href="independent-ui.css?v=20261130-bulk">
 </head>
 <body>
 
@@ -5377,6 +5377,7 @@ function toggleDashboard() {
 
 // ── 切换 Tab ────────────────────────────────────────────────────────────────────
 function switchTab(tabName) {
+  window.IndependentUI?.beforeTabSwitch(tabName);
   // 隐藏所有 tab 内容
   document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
   // 移除所有 tab 激活状态
@@ -5422,8 +5423,8 @@ function switchTab(tabName) {
     switchDetailSubTab('progress');
   }
 
-  // 滚动到顶部
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // 两个独立明细模块恢复各自的位置；其他模块沿用原有行为。
+  if (!['contract','storeinfo'].includes(tabName)) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ── 切换门店进度相关子tab ────────────────────────────────────────────────────────
@@ -8637,6 +8638,7 @@ async function init() {
   
   // 初始化页面内容（等待数据加载完成）
   await initPageContent();
+  window.IndependentUI?.restoreTab();
   
   // 点击外部关闭下拉菜单
   document.addEventListener('click', function(e) {
@@ -10458,7 +10460,7 @@ function switchFinanceSubTab(tab) {
 
 // 切换签约信息相关子tab
 function switchContractSubTab(tab) {
-  if(tab === 'detail') window.IndependentUI?.open('contracts');
+  window.IndependentUI?.beforeSubTab('contracts',tab);
   const detailBtn = document.getElementById('contract-subtab-detail');
   const dashboardBtn = document.getElementById('contract-subtab-dashboard');
   const detailPanel = document.getElementById('contract-subtab-detail-panel');
@@ -10474,6 +10476,7 @@ function switchContractSubTab(tab) {
     detailPanel.style.display = 'none';
     dashboardPanel.style.display = 'block';
   }
+  if(tab === 'detail') window.IndependentUI?.open('contracts');
 }
 
 // 切换推广信息相关子tab
@@ -10497,7 +10500,7 @@ function switchPromotionSubTab(tab) {
 
 // 切换门店信息相关子tab
 function switchStoreInfoSubTab(tab) {
-  if(tab === 'detail') window.IndependentUI?.open('stores');
+  window.IndependentUI?.beforeSubTab('stores',tab);
   const detailBtn = document.getElementById('storeinfo-subtab-detail');
   const dashboardBtn = document.getElementById('storeinfo-subtab-dashboard');
   const detailPanel = document.getElementById('storeinfo-subtab-detail-panel');
@@ -10513,6 +10516,7 @@ function switchStoreInfoSubTab(tab) {
     detailPanel.style.display = 'none';
     dashboardPanel.style.display = 'block';
   }
+  if(tab === 'detail') window.IndependentUI?.open('stores');
 }
 
 // 切换维保相关子tab
@@ -15729,7 +15733,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script src="independent-core.js?v=20261127-independent"></script>
-<script src="independent-ui.js?v=20261127-independent"></script>
+<script src="independent-core.js?v=20261130-bulk"></script>
+<script src="independent-ui.js?v=20261130-bulk"></script>
 </body>
 </html>
