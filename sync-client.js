@@ -79,6 +79,38 @@ function saveStoresToServer() {
   _syncQueue=task;return task;
 }
 async function saveStores(){return await saveStoresToServer();}
+// Settings stay in their own draft until the server acknowledges this section.
+// No store records or other settings are included in this request.
+function saveBasicFieldsDraft(fields, expected, attempt) {
+  const next=SyncCore.clone(fields), before=SyncCore.clone(expected);
+  _syncEpoch++;_syncBusy++;
+  const task=_syncQueue.catch(()=>{}).then(async()=>{
+    try {
+      if(!_syncBase)throw Error('数据尚未加载，请稍后重试');
+      if(_syncPending||_syncConflict||_syncFailure)throw Error('请先处理页面上其他尚未完成的保存');
+      if(!SyncCore.equal(BASIC_FIELDS,before)||!SyncCore.equal(_syncBase.basicFields,before))throw Error('字段配置已变化，请先导出草稿，再重新打开基本信息设置核对');
+      if(attempt.body&&!SyncCore.equal(attempt.body.changes[0].after,next))throw Error('上次保存结果尚未确认，请先重试原设置');
+      if(!attempt.body&&SyncCore.equal(before,next))return true;
+      if(!attempt.body)attempt.body={protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes:[{kind:'setting',section:'basicFields',before,after:next}]};
+      const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt.body)});
+      const result=await r.json();
+      if(!r.ok||!result.success){
+        if(r.status===409){delete attempt.body;throw Error('其他人已修改字段配置，请先导出草稿，关闭设置并等待同步后重新核对');}
+        throw Error(result.message||'服务器未确认保存结果');
+      }
+      if(result.data?._sync?.protocol!==2||!Array.isArray(result.data.basicFields))throw Error('服务器返回的配置确认无效');
+      // A replay may include a newer configuration saved after our first request.
+      BASIC_FIELDS=SyncCore.clone(result.data.basicFields);
+      _syncBase.basicFields=SyncCore.clone(result.data.basicFields);
+      _syncBase._sync=SyncCore.clone(result.data._sync);
+      delete attempt.body;
+      try{localStorage.setItem('basicFields',JSON.stringify(BASIC_FIELDS));}catch(e){/* Server remains the source of truth. */}
+      if(syncDirty())syncKeepDraft();else sessionStorage.removeItem('jd-sync-draft');
+      return true;
+    } finally {_syncBusy--;_syncEpoch++;}
+  });
+  _syncQueue=task;return task;
+}
 async function syncFromServer(){
   if(!_syncBase||_syncBusy||_syncFailure||_syncPollBusy||syncEditing()||syncDirty())return;
   const epoch=_syncEpoch;_syncPollBusy=true;

@@ -2123,6 +2123,19 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
   background: #4096ff;
 }
 
+/* 各业务模块的快捷操作，沿用原功能和权限 */
+.business-module-heading { display:flex; align-items:center; flex-wrap:wrap; gap:12px 16px; }
+.business-module-heading > :first-child { flex-shrink:0; }
+.business-module-tabs { flex-shrink:0; flex-wrap:wrap; }
+.business-module-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-left:auto; }
+.business-module-actions:empty { display:none; }
+.business-action-btn { padding:7px 12px; border:1px solid #d7deea; border-radius:6px; background:#fff; color:#365275; font:inherit; font-size:13px; line-height:1.5; white-space:nowrap; cursor:pointer; }
+.business-action-btn:hover { border-color:#91bfff; background:#edf5ff; color:#095ed4; }
+.business-action-btn:focus-visible { outline:2px solid #1677ff; outline-offset:2px; }
+.business-action-btn-primary { background:#1677ff; border-color:#1677ff; color:#fff; }
+.business-action-btn-primary:hover { background:#095ed4; border-color:#095ed4; color:#fff; }
+@media(max-width:1000px) { .business-module-actions { flex-basis:100%; margin-left:0; } }
+
 /* 设置中心卡片 */
 .settings-card {
   background: #fff;
@@ -2210,7 +2223,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261020-acceptance"></script>
+<script src="./sync-client.js?v=20261130-basic-fields"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
 <link rel="stylesheet" href="independent-ui.css?v=20261130-bulk">
@@ -2295,12 +2308,13 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 
 <!-- 标题和子tab -->
 <div style="padding:20px 20px 0 20px;">
-  <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;">
+  <div class="business-module-heading" style="margin-bottom:16px;">
     <div style="font-size:18px;font-weight:600;color:#333;">📋 筹建门店进度相关</div>
-    <div style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
+    <div class="business-module-tabs" style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
       <button id="detail-subtab-progress" onclick="switchDetailSubTab('progress')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;">门店详细进度</button>
       <button id="detail-subtab-dashboard" onclick="switchDetailSubTab('dashboard')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;">概述看板</button>
     </div>
+    <div id="construction-module-actions" class="business-module-actions" role="group" aria-label="筹建门店操作"></div>
   </div>
 </div>
 
@@ -2623,10 +2637,6 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <!-- Tab 3: 设置 -->
 <div id="tab-settings" class="tab-content">
   <div style="padding:20px;">
-    <div style="font-size:18px;font-weight:600;color:#333;margin-bottom:20px;">快捷操作</div>
-    <div id="quick-action-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;max-width:900px;margin-bottom:30px;">
-      <!-- 动态填充 -->
-    </div>
     <div style="font-size:18px;font-weight:600;color:#333;margin-bottom:20px;">设置中心</div>
     <div id="settings-cards-container" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;max-width:900px;">
       <!-- 动态填充 -->
@@ -2768,13 +2778,14 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <!-- Tab 6: 工程结算相关 -->
 <div id="tab-finance" class="tab-content">
   <div style="padding:20px;">
-    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
+    <div class="business-module-heading" style="margin-bottom:20px;">
       <div style="font-size:18px;font-weight:600;color:#333;">💰 工程结算相关</div>
-      <div style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
+      <div class="business-module-tabs" style="display:flex;gap:2px;background:#e8e8e8;border-radius:6px;padding:3px;">
         <button id="fin-subtab-finance" onclick="switchFinanceSubTab('finance')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:#fff;color:#1677ff;font-weight:500;">工程结算明细</button>
         <button id="fin-subtab-supplier" onclick="switchFinanceSubTab('supplier')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;">供应商管理</button>
         <button id="fin-subtab-dashboard" onclick="switchFinanceSubTab('dashboard')" style="padding:6px 16px;border:none;border-radius:4px;font-size:13px;cursor:pointer;background:transparent;color:#666;">工程结算看板</button>
       </div>
+      <div id="finance-module-actions" class="business-module-actions" role="group" aria-label="工程结算操作"></div>
     </div>
     <div id="finance-store-list" style="max-width:100%;">
       <!-- 动态填充门店列表 -->
@@ -2891,7 +2902,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
   <div class="panel-hd" style="background:linear-gradient(135deg,#fa8c16,#d46b08);">
     <button class="panel-close" onclick="closeBasicFieldSettings()">✕</button>
     <h2>📋 门店基本信息设置</h2>
-    <div class="sub">配置门店基础信息字段，设置后将同步到添加/编辑门店</div>
+    <div class="sub">统一配置添加/编辑门店字段，保存设置后生效</div>
   </div>
   <div class="panel-bd" id="basicFieldSettingsBd"></div>
 </div>
@@ -4966,21 +4977,18 @@ function openStoreEditorWithRequiredFields(storeIdx, requiredFields) {
             item.style.cssText = 'border:2px solid #ff4d4f;border-radius:8px;padding:8px;background:#fff2f0;';
             
             // 查找输入元素
-            const textInput = item.querySelector('input[type="text"]:not([onchange*="updateBasicFieldName"])');
+            const textInput = item.querySelector('input[type="text"]');
             const radioInputs = item.querySelectorAll('input[type="radio"]');
             const checkboxInputs = item.querySelectorAll('input[type="checkbox"]');
             
             // 添加必填标记
-            const labelDiv = item.querySelector('div:first-child');
-            if (labelDiv) {
-              const nameInput = labelDiv.querySelector('input[placeholder="字段名称"]');
-              if (nameInput && !labelDiv.querySelector('.required-mark')) {
-                const requiredMark = document.createElement('span');
-                requiredMark.className = 'required-mark';
-                requiredMark.style.cssText = 'color:#ff4d4f;font-weight:600;margin-left:4px;font-size:12px;';
-                requiredMark.textContent = '*必填';
-                nameInput.parentNode.insertBefore(requiredMark, nameInput.nextSibling);
-              }
+            const label = item.querySelector('.basic-field-label');
+            if (label && !label.querySelector('.required-mark')) {
+              const mark = document.createElement('span');
+              mark.className = 'required-mark';
+              mark.style.cssText = 'color:#ff4d4f;margin-left:4px;';
+              mark.textContent = '*必填';
+              label.appendChild(mark);
             }
             
             // 文本框实时验证
@@ -5481,167 +5489,66 @@ if (!Array.isArray(BASIC_FIELDS)) {
   BASIC_FIELDS = [];
 }
 
-// 初始化默认基本信息字段
-async function initDefaultBasicFields() {
-  if (!Array.isArray(BASIC_FIELDS) || BASIC_FIELDS.length === 0) {
-    BASIC_FIELDS = [
-      { id: 'bf_1', name: '门店类型', sort: 1 },
-      { id: 'bf_2', name: '装修形式', sort: 2 },
-      { id: 'bf_3', name: '工程负责人', sort: 3 },
-      { id: 'bf_4', name: '施工队伍名称', sort: 4 },
-      { id: 'bf_5', name: '门店面积', sort: 5 }
-    ];
-    await saveBasicFields();
+// 系统字段与自定义字段共用显示清单；自定义字段的 key 保持历史数据对应关系。
+const SYSTEM_BASIC_FIELDS = [
+  {id:'seName', key:'门店', name:'门店名称', type:'text', required:true, system:true, description:'必填，填写门店名称'},
+  {id:'sePerson', key:'姓名', name:'负责人', type:'text', required:true, system:true, description:'必填，填写负责人姓名'},
+  {id:'seRegion', key:'区域', name:'区域', type:'region', required:true, system:true, description:'必填，从已有区域选择，也可填写新区域'},
+  {id:'seStatus', key:'门店状态', name:'门店状态', type:'status', system:true, description:'按筹建进度自动计算；仅“已弃店”可手动设置'}
+];
+function basicFieldKey(field) { return field.key || field.name; }
+function basicFieldEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function sortedBasicFields(fields = BASIC_FIELDS) {
+  return [...fields].sort((a,b) => (a.sort || 0) - (b.sort || 0));
+}
+function storeBasicFieldSchema(fields = BASIC_FIELDS) {
+  return [...SYSTEM_BASIC_FIELDS.slice(0,3), ...sortedBasicFields(fields), SYSTEM_BASIC_FIELDS[3]];
+}
+function basicFieldOptions(field) {
+  return [...new Set(String(field.options || '').split(/[,，]/).map(o=>o.trim()).filter(Boolean))];
+}
+function renderBasicField(field, store) {
+  const esc=basicFieldEscape, key=basicFieldKey(field), value=String(store[key] ?? '');
+  const controlStyle='width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;background:#fff;';
+  const inputId=field.system ? field.id : 'bf_'+field.id;
+  let inputHtml='';
+  if (field.type === 'region') {
+    const regions=[...new Set([...STORES.map(s=>s['区域']),value].filter(Boolean))].sort();
+    inputHtml=`<select id="seRegion" style="${controlStyle}" aria-required="true">
+      <option value="">请选择区域</option>${regions.map(r=>`<option value="${esc(r)}" ${r===value?'selected':''}>${esc(r)}</option>`).join('')}
+      <option value="__new__">+ 新增区域</option></select>
+      <input type="text" id="seRegionNew" aria-label="新区域名称" placeholder="输入新区域名称" style="${controlStyle}margin-top:8px;display:none;">`;
+  } else if (field.type === 'status') {
+    const states=['选址中','测量中','设计中','施工前准备中','施工中','整改中','待开业','已完成','已弃店'];
+    const status=value || '选址中';
+    inputHtml=`<select id="seStatus" style="${controlStyle}">${states.map(v=>`<option value="${v}" ${v===status?'selected':''}>${v}（${v==='已弃店'?'手动':'自动'}）</option>`).join('')}</select>
+      <div style="font-size:12px;color:#888;margin-top:6px;">${esc(field.description)}</div>`;
+  } else if (field.type === 'singlechoice' || field.type === 'multiplechoice') {
+    const multiple=field.type==='multiplechoice', options=basicFieldOptions(field);
+    const selected=multiple ? value.split(',').map(v=>v.trim()).filter(Boolean) : (value ? [value] : []);
+    // 旧选项从配置移除后仍显示已保存的值，避免编辑其他信息时丢失。
+    const allOptions=[...new Set([...options,...selected])];
+    inputHtml=`<div role="group" aria-label="${esc(field.name)}" style="display:flex;flex-wrap:wrap;gap:12px;padding:10px 12px;border:1px solid #d0d0d0;border-radius:6px;background:#fff;">
+      ${allOptions.map(opt=>`<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;">
+        <input type="${multiple?'checkbox':'radio'}" name="bf_${esc(field.id)}" data-field-id="${esc(field.id)}" value="${esc(opt)}" ${selected.includes(opt)?'checked':''}>
+        <span>${esc(opt)}${options.includes(opt)?'':'<small style="color:#888;">（历史值）</small>'}</span></label>`).join('')}
+      ${allOptions.length?'':'<span style="color:#888;font-size:12px;">暂无选项，请在基本信息设置中配置</span>'}</div>`;
+  } else {
+    inputHtml=`<input type="text" id="${esc(inputId)}" value="${esc(value)}" placeholder="请输入${esc(field.name)}" ${field.required?'aria-required="true"':''} style="${controlStyle}">`;
   }
+  return `<div class="basic-field-item" data-field-id="${esc(field.id)}" data-field-key="${esc(key)}">
+    <label class="basic-field-label" for="${esc(inputId)}" style="display:block;font-size:13px;color:#555;margin-bottom:6px;">${esc(field.name)}${field.required?' <span style="color:#ff4d4f;">*</span>':''}</label>${inputHtml}</div>`;
 }
-
-async function saveBasicFields() {
-  localStorage.setItem('basicFields', JSON.stringify(BASIC_FIELDS));
-  // 同步到服务器
-  await saveStoresToServer();
-}
-
-// 渲染基本信息动态字段
 function renderBasicFields(store) {
-  initDefaultBasicFields();
-  const sortedFields = BASIC_FIELDS.sort((a, b) => a.sort - b.sort);
-  
-  return sortedFields.map(field => {
-    const value = store[field.name] || '';
-    const fieldType = field.type || 'text';
-    
-    let inputHtml = '';
-    if (fieldType === 'singlechoice') {
-      // 单选框类型
-      const options = (field.options || '').split(',').map(o => o.trim()).filter(o => o);
-      inputHtml = `<div style="display:flex;flex-wrap:wrap;gap:10px;padding:8px;border:1px solid #d0d0d0;border-radius:6px;background:#fff;">
-        ${options.map(opt => `
-          <label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer;">
-            <input type="radio" name="bf_${field.id}" value="${opt}" ${value === opt ? 'checked' : ''} onchange="updateBasicFieldValue('${field.id}', '${opt}')">
-            <span>${opt}</span>
-          </label>
-        `).join('')}
-        ${options.length === 0 ? '<span style="color:#999;font-size:12px;">请先设置选项</span>' : ''}
-      </div>`;
-    } else if (fieldType === 'multiplechoice') {
-      // 多选框类型
-      const options = (field.options || '').split(',').map(o => o.trim()).filter(o => o);
-      const selectedValues = value ? value.split(',').map(v => v.trim()).filter(v => v) : [];
-      inputHtml = `<div style="display:flex;flex-wrap:wrap;gap:10px;padding:8px;border:1px solid #d0d0d0;border-radius:6px;background:#fff;">
-        ${options.map(opt => `
-          <label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer;">
-            <input type="checkbox" data-field-id="${field.id}" value="${opt}" ${selectedValues.includes(opt) ? 'checked' : ''} onchange="updateBasicFieldMultiValue('${field.id}', this.value, this.checked)">
-            <span>${opt}</span>
-          </label>
-        `).join('')}
-        ${options.length === 0 ? '<span style="color:#999;font-size:12px;">请先设置选项</span>' : ''}
-      </div>`;
-    } else {
-      // 文本类型
-      inputHtml = `<input type="text" id="bf_${field.id}" value="${value}" placeholder="请输入${field.name}" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;">`;
-    }
-    
-    return `
-      <div class="basic-field-item" data-field-id="${field.id}" data-field-key="${field.name}">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <input type="text" value="${field.name}" onchange="updateBasicFieldName('${field.id}', this.value)" placeholder="字段名称" style="font-size:12px;color:#666;border:none;border-bottom:1px solid transparent;padding:0;background:transparent;flex:1;" onfocus="this.style.borderBottomColor='#1677ff'" onblur="this.style.borderBottomColor='transparent'">
-          <div style="display:flex;gap:4px;margin-left:8px;">
-            <select onchange="updateBasicFieldType('${field.id}', this.value)" style="padding:2px 6px;border:1px solid #d0d0d0;border-radius:3px;font-size:11px;background:#fff;cursor:pointer;">
-              <option value="text" ${fieldType === 'text' ? 'selected' : ''}>文本</option>
-              <option value="singlechoice" ${fieldType === 'singlechoice' ? 'selected' : ''}>单选</option>
-              <option value="multiplechoice" ${fieldType === 'multiplechoice' ? 'selected' : ''}>多选</option>
-            </select>
-            <button type="button" onclick="deleteBasicField('${field.id}')" style="padding:2px 6px;background:#ff4d4f;color:#fff;border:none;border-radius:3px;cursor:pointer;font-size:11px;">删除</button>
-          </div>
-        </div>
-        ${(fieldType === 'singlechoice' || fieldType === 'multiplechoice') ? `
-          <div style="margin-bottom:8px;">
-            <input type="text" value="${field.options || ''}" onchange="updateBasicFieldOptions('${field.id}', this.value)" placeholder="选项，用逗号分隔，如：选项1,选项2,选项3" style="width:100%;padding:6px 10px;border:1px solid #e0e0e0;border-radius:4px;font-size:12px;">
-          </div>
-        ` : ''}
-        ${inputHtml}
-      </div>
-    `;
-  }).join('');
+  return storeBasicFieldSchema().map(field=>renderBasicField(field,store)).join('');
 }
-
-// 添加基本信息字段
-async function addBasicField() {
-  await initDefaultBasicFields();
-  const newId = 'bf_' + Date.now();
-  const maxSort = BASIC_FIELDS.length > 0 ? Math.max(...BASIC_FIELDS.map(f => f.sort)) : 0;
-  BASIC_FIELDS.push({
-    id: newId,
-    name: '新字段',
-    sort: maxSort + 1
-  });
-  await saveBasicFields();
-  refreshStoreEditorFields();
-}
-
-// 更新基本信息字段名称
-async function updateBasicFieldName(fieldId, newName) {
-  const field = BASIC_FIELDS.find(f => f.id === fieldId);
-  if (field && newName.trim()) {
-    // 更新所有门店中的字段名
-    const oldName = field.name;
-    STORES.forEach(store => {
-      if (store[oldName] !== undefined) {
-        store[newName.trim()] = store[oldName];
-        delete store[oldName];
-      }
-    });
-    field.name = newName.trim();
-    await saveBasicFields();
-    refreshStoreEditorFields();
-  }
-}
-
-// 删除基本信息字段
-async function deleteBasicField(fieldId) {
-  if (confirm('确定删除此字段吗？该字段在所有门店中的数据也将被删除。')) {
-    const field = BASIC_FIELDS.find(f => f.id === fieldId);
-    if (field) {
-      // 从所有门店数据中删除该字段
-      STORES.forEach(store => {
-        delete store[field.name];
-      });
-    }
-    BASIC_FIELDS = BASIC_FIELDS.filter(f => f.id !== fieldId);
-    await saveBasicFields();
-    refreshStoreEditorFields();
-  }
-}
-
-// 更新基本信息字段类型
-async function updateBasicFieldType(fieldId, type) {
-  const field = BASIC_FIELDS.find(f => f.id === fieldId);
-  if (field) {
-    field.type = type;
-    await saveBasicFields();
-    refreshStoreEditorFields();
-  }
-}
-
-// 更新基本信息字段选项
-async function updateBasicFieldOptions(fieldId, options) {
-  const field = BASIC_FIELDS.find(f => f.id === fieldId);
-  if (field) {
-    field.options = options;
-    await saveBasicFields();
-  }
-}
-
-// 更新基本信息字段值（用于单选框）- 仅更新界面，不保存到STORES
-function updateBasicFieldValue(fieldId, value) {
-  // 单选框的变更只在界面上反映，真正的保存由saveStore()函数处理
-  // 不需要直接操作STORES，因为saveStore()会收集表单值
-}
-
-// 更新基本信息字段值（用于多选框）- 仅更新界面，不保存到STORES
-function updateBasicFieldMultiValue(fieldId, optionValue, isChecked) {
-  // 多选框的变更只在界面上反映，真正的保存由saveStore()函数处理
-  // 不需要直接操作STORES，因为saveStore()会收集表单值
+function readBasicFieldValue(field) {
+  const inputs=Array.from(document.getElementById('basicFieldsContainer')?.querySelectorAll('input') || []);
+  if (field.type==='singlechoice') return inputs.find(i=>i.name==='bf_'+field.id && i.checked)?.value || '';
+  if (field.type==='multiplechoice') return inputs.filter(i=>i.type==='checkbox' && i.dataset.fieldId===field.id && i.checked).map(i=>i.value).join(',');
+  return document.getElementById('bf_'+field.id)?.value.trim() || '';
 }
 
 // 默认字段配置（如果没有保存过）
@@ -7145,61 +7052,23 @@ function openStoreEditor(storeIdx = null) {
   
   document.getElementById('storeEditorTitle').textContent = isEdit ? '✏️ 编辑门店' : '+ 添加门店';
   
-  // 获取所有区域作为下拉选项
-  const regions = [...new Set(STORES.map(s => s['区域']))].sort();
-  const regionOptions = regions.map(r => `<option value="${r}" ${store['区域'] === r ? 'selected' : ''}>${r}</option>`).join('');
-  
-  renderStoreEditorContent(store, regionOptions);
+  renderStoreEditorContent(store);
   
   document.getElementById('storeEditorPanel').classList.add('open');
   document.getElementById('overlay').classList.add('show');
 }
 
-function renderStoreEditorContent(store, regionOptions) {
+function renderStoreEditorContent(store) {
   document.getElementById('storeEditorBd').innerHTML = `
     <div style="display:flex;flex-direction:column;gap:16px;">
       <!-- 基本信息 -->
       <div style="border:1px solid #e8e8e8;border-radius:10px;padding:16px;background:#fff;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #e0e0e0;">
           <span style="font-size:14px;font-weight:600;color:#333;">📋 基本信息</span>
-          <button type="button" onclick="addBasicField()" style="padding:4px 10px;background:#1677ff;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;">+ 添加字段</button>
+          <span style="font-size:12px;color:#888;">字段由基本信息设置统一配置</span>
         </div>
-        <div id="basicFieldsContainer" style="display:flex;flex-direction:column;gap:12px;">
-          <!-- 固定字段：门店名称 -->
-          <div class="basic-field-item" data-field-key="门店">
-            <label style="display:block;font-size:12px;color:#666;margin-bottom:4px;">门店名称 *</label>
-            <input type="text" id="seName" value="${store['门店'] || ''}" placeholder="例如：上海南京路店" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;">
-          </div>
-          <!-- 固定字段：负责人 -->
-          <div class="basic-field-item" data-field-key="姓名">
-            <label style="display:block;font-size:12px;color:#666;margin-bottom:4px;">负责人 *</label>
-            <input type="text" id="sePerson" value="${store['姓名'] || ''}" placeholder="负责人姓名" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;">
-          </div>
-          <!-- 固定字段：区域 -->
-          <div class="basic-field-item" data-field-key="区域">
-            <label style="display:block;font-size:12px;color:#666;margin-bottom:4px;">区域 *</label>
-            <select id="seRegion" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;background:#fff;">
-              <option value="">请选择区域</option>
-              ${regionOptions}
-              <option value="__new__">+ 新增区域</option>
-            </select>
-            <input type="text" id="seRegionNew" placeholder="输入新区域名称" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;margin-top:8px;display:none;">
-          </div>
-          <!-- 动态字段 -->
+        <div id="basicFieldsContainer" style="display:flex;flex-direction:column;gap:16px;">
           ${renderBasicFields(store)}
-          <!-- 固定字段：门店状态（可手动选择，包括已弃店） -->
-          <div class="basic-field-item" data-field-key="门店状态">
-            <label style="display:block;font-size:12px;color:#666;margin-bottom:4px;">门店状态</label>
-            <select id="seStatus" style="width:100%;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:14px;background:#fff;">
-              <option value="测量中" ${(store['门店状态'] || '测量中') === '测量中' ? 'selected' : ''}>测量中（自动）</option>
-              <option value="设计中" ${store['门店状态'] === '设计中' ? 'selected' : ''}>设计中（自动）</option>
-              <option value="施工中" ${store['门店状态'] === '施工中' ? 'selected' : ''}>施工中（自动）</option>
-              <option value="整改中" ${store['门店状态'] === '整改中' ? 'selected' : ''}>整改中（自动）</option>
-              <option value="已完成" ${store['门店状态'] === '已完成' ? 'selected' : ''}>已完成（自动）</option>
-              <option value="已弃店" ${store['门店状态'] === '已弃店' ? 'selected' : ''}>已弃店（手动）</option>
-            </select>
-            <div style="font-size:11px;color:#999;margin-top:4px;">选择"已弃店"将手动设置状态，其他状态会根据进度自动计算</div>
-          </div>
         </div>
       </div>
       
@@ -7234,23 +7103,9 @@ async function saveStoreWithRequiredCheck(btn, requiredFields) {
     let value = '';
     
     // 先查找对应的 BASIC_FIELDS 定义
-    const fieldDef = BASIC_FIELDS.find(f => f.name === fieldName);
+    const fieldDef = BASIC_FIELDS.find(f => basicFieldKey(f) === fieldName || f.name === fieldName);
     if (fieldDef) {
-      const fieldType = fieldDef.type || 'text';
-      if (fieldType === 'singlechoice') {
-        // 单选框类型
-        const checkedRadio = document.querySelector(`input[name="bf_${fieldDef.id}"]:checked`);
-        value = checkedRadio ? checkedRadio.value : '';
-      } else if (fieldType === 'multiplechoice') {
-        // 多选框类型
-        const checkboxes = document.querySelectorAll(`input[type="checkbox"][data-field-id="${fieldDef.id}"]`);
-        const selectedValues = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
-        value = selectedValues.join(',');
-      } else {
-        // 文本类型
-        const el = document.getElementById(`bf_${fieldDef.id}`);
-        value = el ? el.value.trim() : '';
-      }
+      value = readBasicFieldValue(fieldDef);
     } else {
       // 固定字段
       if (fieldName === '门店类型') {
@@ -7264,10 +7119,9 @@ async function saveStoreWithRequiredCheck(btn, requiredFields) {
         value = el ? el.value : '';
       } else if (fieldName === '施工队伍名称' || fieldName === '推荐队伍名称') {
         // 施工队伍名称是动态字段，在 BASIC_FIELDS 中查找（兼容新旧字段名）
-        const fieldDef = BASIC_FIELDS.find(f => f.name === '施工队伍名称') || BASIC_FIELDS.find(f => f.name === '推荐队伍名称');
+        const fieldDef = BASIC_FIELDS.find(f => ['施工队伍名称','推荐队伍名称'].includes(basicFieldKey(f)));
         if (fieldDef) {
-          const el = document.getElementById(`bf_${fieldDef.id}`);
-          value = el ? el.value.trim() : '';
+          value = readBasicFieldValue(fieldDef);
         }
       }
     }
@@ -7387,32 +7241,11 @@ function refreshStoreEditorFields() {
   // 状态根据进度自动计算
   store['门店状态'] = _editingStoreIdx !== null ? calculateStoreStatus(_editingStoreIdx) : '测量中';
   
-  // 获取动态字段值
-  BASIC_FIELDS.forEach(field => {
-    const fieldType = field.type || 'text';
-    if (fieldType === 'singlechoice') {
-      const checkedRadio = document.querySelector(`input[name="bf_${field.id}"]:checked`);
-      if (checkedRadio) store[field.name] = checkedRadio.value;
-    } else if (fieldType === 'multiplechoice') {
-      // 多选框：收集所有选中的值
-      const checkboxes = document.querySelectorAll(`input[type="checkbox"][data-field-id="${field.id}"]`);
-      const selectedValues = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
-      if (selectedValues.length > 0) {
-        store[field.name] = selectedValues.join(',');
-      }
-    } else {
-      const el = document.getElementById(`bf_${field.id}`);
-      if (el) store[field.name] = el.value;
-    }
-  });
-  
-  // 获取区域选项
-  const regions = [...new Set(STORES.map(s => s['区域']))].sort();
-  const currentRegion = regionEl ? regionEl.value : '';
-  const regionOptions = regions.map(r => `<option value="${r}" ${currentRegion === r ? 'selected' : ''}>${r}</option>`).join('');
+  BASIC_FIELDS.forEach(field => { store[basicFieldKey(field)] = readBasicFieldValue(field); });
+  store['门店状态'] = document.getElementById('seStatus')?.value || store['门店状态'];
   
   // 重新渲染
-  renderStoreEditorContent(store, regionOptions);
+  renderStoreEditorContent(store);
 }
 
 function closeStoreEditor() {
@@ -7425,193 +7258,172 @@ function closeStoreEditor() {
 }
 
 // ── 门店基本信息设置 ───────────────────────────────────────────────────────────
-let _editingBasicFields = []; // 当前编辑的基础信息字段列表
+let _editingBasicFields = [];
+let _editingBasicFieldsBase = [];
+let _basicFieldsSaving = false;
+let _basicFieldsSaveAttempt = {};
+let _basicFieldsMessage = '';
 
 function openBasicFieldSettings() {
-  // 权限检查：只有超管可以设置基本信息
-  if (!isSuperAdmin()) {
-    alert('只有超级管理员可以设置基本信息');
-    return;
-  }
-  
-  // 确保默认字段已初始化
-  initDefaultBasicFields();
-  
-  // 确保 BASIC_FIELDS 是数组
-  if (!Array.isArray(BASIC_FIELDS)) {
-    BASIC_FIELDS = [];
-  }
-  // 深拷贝基础信息字段配置
-  _editingBasicFields = JSON.parse(JSON.stringify(BASIC_FIELDS));
-  
-  // 先渲染内容
+  if (!isSuperAdmin()) { alert('只有超级管理员可以设置基本信息'); return; }
+  if (_basicFieldsSaving) return;
+  _editingBasicFieldsBase = JSON.parse(JSON.stringify(BASIC_FIELDS));
+  _editingBasicFields = sortedBasicFields().map(f=>({...f, key:basicFieldKey(f)}));
+  _basicFieldsSaveAttempt = {};
+  _basicFieldsMessage = '';
   renderBasicFieldSettings();
-  
-  // 然后显示面板
   document.getElementById('basicFieldSettingsPanel').classList.add('open');
   document.getElementById('overlay').classList.add('show');
 }
-
 function closeBasicFieldSettings() {
+  if (_basicFieldsSaving) return;
   document.getElementById('basicFieldSettingsPanel').classList.remove('open');
-  document.getElementById('overlay').classList.remove('show');
+  if (!document.getElementById('storeEditorPanel').classList.contains('open') && !document.getElementById('detailPanel').classList.contains('open') && !document.getElementById('nodeEditorPanel').classList.contains('open')) {
+    document.getElementById('overlay').classList.remove('show');
+  }
   _editingBasicFields = [];
+  _basicFieldsSaveAttempt = {};
 }
-
+function canEditBasicFieldSettings() {
+  return isSuperAdmin() && !_basicFieldsSaving && !_basicFieldsSaveAttempt.body;
+}
 function renderBasicFieldSettings() {
-  const container = document.getElementById('basicFieldSettingsBd');
-  if (!container) {
-    console.error('basicFieldSettingsBd element not found');
-    return;
-  }
-  
-  // 确保 _editingBasicFields 是数组
-  if (!Array.isArray(_editingBasicFields)) {
-    _editingBasicFields = [];
-  }
-  
-  let fieldsHtml = '';
-  if (_editingBasicFields.length === 0) {
-    fieldsHtml = '<div style="text-align:center;padding:40px;color:#999;">暂无自定义字段，点击"添加字段"创建</div>';
-  } else {
-    for (let index = 0; index < _editingBasicFields.length; index++) {
-      const field = _editingBasicFields[index];
-      const fieldType = field.type || 'text';
-      const typeLabels = {'text': '文本', 'singlechoice': '单选', 'multiplechoice': '多选'};
-      const typeLabel = typeLabels[fieldType] || '文本';
-      const optionsStr = field.options ? '<span style="font-size:11px;color:#666;">选项: ' + field.options + '</span>' : '';
-      const upDisabled = index === 0 ? 'disabled' : '';
-      const downDisabled = index === _editingBasicFields.length - 1 ? 'disabled' : '';
-      
-      fieldsHtml += '<div class="settings-field-item" data-index="' + index + '" style="border:1px solid #e0e0e0;border-radius:8px;padding:12px;margin-bottom:10px;background:#fff;">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
-          '<div style="display:flex;align-items:center;gap:8px;">' +
-            '<span style="font-weight:600;color:#333;">' + field.name + '</span>' +
-            '<span style="font-size:11px;color:#888;background:#f0f0f0;padding:2px 6px;border-radius:3px;">' + typeLabel + '</span>' +
-            optionsStr +
-          '</div>' +
-          '<div style="display:flex;gap:6px;">' +
-            '<button onclick="moveBasicFieldSetting(' + index + ', -1)" ' + upDisabled + ' style="padding:4px 8px;border:1px solid #d0d0d0;background:#fff;border-radius:4px;cursor:pointer;font-size:12px;">↑</button>' +
-            '<button onclick="moveBasicFieldSetting(' + index + ', 1)" ' + downDisabled + ' style="padding:4px 8px;border:1px solid #d0d0d0;background:#fff;border-radius:4px;cursor:pointer;font-size:12px;">↓</button>' +
-            '<button onclick="editBasicFieldSetting(' + index + ')" style="padding:4px 8px;border:1px solid #1677ff;background:#1677ff;color:#fff;border-radius:4px;cursor:pointer;font-size:12px;">编辑</button>' +
-            '<button onclick="deleteBasicFieldSetting(' + index + ')" style="padding:4px 8px;border:1px solid #ff4d4f;background:#ff4d4f;color:#fff;border-radius:4px;cursor:pointer;font-size:12px;">删除</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    }
-  }
-  
-  container.innerHTML = '<div style="padding:20px;">' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">' +
-      '<div>' +
-        '<div style="font-size:14px;font-weight:600;color:#333;">自定义字段列表</div>' +
-        '<div style="font-size:12px;color:#888;margin-top:4px;">配置门店基础信息字段，将同步到添加/编辑门店页面</div>' +
-      '</div>' +
-      '<button onclick="addBasicFieldSetting()" style="padding:8px 16px;background:#fa8c16;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;">+ 添加字段</button>' +
-    '</div>' +
-    '<div style="max-height:400px;overflow-y:auto;">' + fieldsHtml + '</div>' +
-    '<div style="display:flex;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #e8e8e8;">' +
-      '<button onclick="saveBasicFieldSettings()" style="flex:1;padding:12px;background:#52c41a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:15px;font-weight:500;">💾 保存设置</button>' +
-      '<button onclick="exportBasicFieldConfig()" style="padding:12px 24px;background:#1890ff;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:15px;">📋 导出配置</button>' +
-      '<button onclick="closeBasicFieldSettings()" style="padding:12px 24px;background:#f0f0f0;color:#333;border:none;border-radius:8px;cursor:pointer;font-size:15px;">取消</button>' +
-    '</div>' +
-  '</div>';
+  const container=document.getElementById('basicFieldSettingsBd');
+  if (!container) return;
+  const esc=basicFieldEscape;
+  const locked=!canEditBasicFieldSettings();
+  const typeLabels={text:'文本',singlechoice:'单选',multiplechoice:'多选',region:'区域选择',status:'自动状态'};
+  const fieldsHtml=storeBasicFieldSchema(_editingBasicFields).map(field=>{
+    const index=_editingBasicFields.indexOf(field);
+    const description=field.system ? field.description : (field.type==='singlechoice'||field.type==='multiplechoice' ? '选项：'+(basicFieldOptions(field).join('、') || '未设置') : '填写文本内容');
+    return `<div class="settings-field-item" data-field-key="${esc(basicFieldKey(field))}">
+      <div class="bf-setting-info"><div class="bf-setting-title"><strong>${esc(field.name)}</strong>
+        <span class="bf-setting-badge">${field.system?'系统字段':(typeLabels[field.type]||'文本')}</span>
+        ${field.required?'<span style="color:#d46b08;font-size:12px;">必填</span>':''}</div>
+        <div class="bf-setting-description">${esc(description)}</div></div>
+      ${field.system?'<span class="bf-system-lock">固定规则</span>':`<div class="bf-setting-actions">
+        <button type="button" title="上移" onclick="moveBasicFieldSetting(${index},-1)" ${locked||index===0?'disabled':''}>↑</button>
+        <button type="button" title="下移" onclick="moveBasicFieldSetting(${index},1)" ${locked||index===_editingBasicFields.length-1?'disabled':''}>↓</button>
+        <button type="button" class="bf-edit" onclick="editBasicFieldSetting(${index})" ${locked?'disabled':''}>编辑</button>
+        <button type="button" class="bf-delete" onclick="deleteBasicFieldSetting(${index})" ${locked?'disabled':''}>删除</button></div>`}
+    </div>`;
+  }).join('');
+  container.innerHTML=`<style>
+    #basicFieldSettingsBd .settings-field-item{display:flex;align-items:center;gap:12px;border:1px solid #e0e5eb;border-radius:8px;padding:14px;margin-bottom:10px;background:white;}
+    #basicFieldSettingsBd .bf-setting-info{flex:1;min-width:0;}
+    #basicFieldSettingsBd .bf-setting-title{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;}
+    #basicFieldSettingsBd .bf-setting-title strong{overflow-wrap:anywhere;}
+    #basicFieldSettingsBd .bf-setting-badge{font-size:11px;color:#64748b;background:#f1f5f9;padding:3px 6px;border-radius:4px;white-space:nowrap;}
+    #basicFieldSettingsBd .bf-setting-description{font-size:12px;color:#777;line-height:1.6;margin-top:6px;overflow-wrap:anywhere;}
+    #basicFieldSettingsBd .bf-setting-actions{display:flex;gap:5px;flex-shrink:0;}
+    #basicFieldSettingsBd button{border:1px solid #d0d7e2;background:white;border-radius:5px;padding:6px 9px;font-size:12px;cursor:pointer;white-space:nowrap;}
+    #basicFieldSettingsBd button:disabled{opacity:.45;cursor:default;}
+    #basicFieldSettingsBd .bf-edit{color:#1677ff;border-color:#91caff;}
+    #basicFieldSettingsBd .bf-delete{color:#d4380d;border-color:#ffccc7;}
+    #basicFieldSettingsBd .bf-system-lock{font-size:12px;color:#94a3b8;white-space:nowrap;}
+    @media(max-width:560px){#basicFieldSettingsBd .settings-field-item{flex-wrap:wrap;}#basicFieldSettingsBd .bf-setting-actions{margin-left:auto;}}
+  </style><div style="padding:4px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
+      <strong style="font-size:15px;">门店字段列表</strong><button type="button" onclick="addBasicFieldSetting()" ${locked?'disabled':''}>+ 添加字段</button>
+    </div>
+    <div style="font-size:12px;color:#64748b;line-height:1.7;margin-bottom:16px;">以下顺序与添加／编辑门店一致。系统字段保持固定规则，自定义字段可调整。修改后点击“保存设置”生效；删除字段会保留已有门店中的历史值。</div>
+    <div id="basicFieldsSettingsError" role="alert" style="${_basicFieldsMessage?'':'display:none;'}padding:10px;margin-bottom:12px;background:#fff1f0;color:#a8071a;border-radius:6px;font-size:13px;">${esc(_basicFieldsMessage)}</div>
+    <div id="basicFieldsSettingsList" style="max-height:52vh;overflow-y:auto;padding-right:4px;">${fieldsHtml}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #e8e8e8;">
+      <button type="button" onclick="saveBasicFieldSettings()" ${_basicFieldsSaving?'disabled':''} style="flex:1;padding:12px;background:#52c41a;color:white;border:none;font-size:14px;">${_basicFieldsSaving?'正在保存…':(_basicFieldsSaveAttempt.body?'重试保存设置':'💾 保存设置')}</button>
+      <button type="button" onclick="exportBasicFieldConfig()" ${_basicFieldsSaving?'disabled':''}>导出配置</button>
+      <button type="button" onclick="closeBasicFieldSettings()" ${_basicFieldsSaving?'disabled':''}>取消</button>
+    </div></div>`;
 }
-
+function validateBasicFieldSettings(fields) {
+  const names=new Set(),keys=new Set(),ids=new Set();
+  const reserved=new Set([...SYSTEM_BASIC_FIELDS.flatMap(f=>[f.name,f.key]),'__proto__','constructor','prototype',...PHASES.flatMap(p=>p.steps.map(s=>s.name))]);
+  for (const field of fields) {
+    const key=basicFieldKey(field);
+    if (!field.name || !key || !field.id) throw Error('字段名称不能为空');
+    if (reserved.has(field.name) || reserved.has(key) || key.startsWith('_')) throw Error('“'+field.name+'”与系统字段或进度节点冲突，请使用其他名称');
+    if (names.has(field.name) || keys.has(key) || ids.has(field.id)) throw Error('字段名称或数据对应关系重复，请检查“'+field.name+'”');
+    if (!['text','singlechoice','multiplechoice'].includes(field.type || 'text')) throw Error('字段类型无效');
+    if (field.type && field.type!=='text' && !basicFieldOptions(field).length) throw Error('请为“'+field.name+'”设置选项');
+    names.add(field.name);keys.add(key);ids.add(field.id);
+  }
+}
+function promptBasicFieldSetting(field) {
+  const name=prompt('字段名称：',field.name);
+  if (name===null) return null;
+  const choice=prompt('字段类型：\n1. 文本\n2. 单选\n3. 多选\n\n请输入数字 (1-3)：',String(['text','singlechoice','multiplechoice'].indexOf(field.type || 'text')+1));
+  if (choice===null) return null;
+  if (!/^[123]$/.test(choice.trim())) { alert('请选择 1、2 或 3'); return null; }
+  const type=['text','singlechoice','multiplechoice'][Number(choice.trim())-1];
+  let options=field.options || '';
+  if (type!=='text') {
+    options=prompt('选项（用逗号分隔）：',options);
+    if (options===null) return null;
+  }
+  return {...field,name:name.trim(),key:field.key || name.trim(),type,options:basicFieldOptions({options}).join(',')};
+}
 function addBasicFieldSetting() {
-  // 确保 _editingBasicFields 是数组
-  if (!Array.isArray(_editingBasicFields)) {
-    _editingBasicFields = [];
-  }
-  const newId = 'bf_' + Date.now();
-  const maxSort = _editingBasicFields.length > 0 ? Math.max(..._editingBasicFields.map(f => f.sort || 0)) : 0;
-  _editingBasicFields.push({
-    id: newId,
-    name: '新字段',
-    type: 'text',
-    sort: maxSort + 1
-  });
+  if (!canEditBasicFieldSettings()) return;
+  const field=promptBasicFieldSetting({id:'bf_'+syncUUID(),name:'',type:'text',sort:_editingBasicFields.length+1});
+  if (!field) return;
+  try { validateBasicFieldSettings([..._editingBasicFields,field]); }
+  catch(e) { alert(e.message); return; }
+  _editingBasicFields.push(field);
   renderBasicFieldSettings();
-  // 自动打开编辑
-  editBasicFieldSetting(_editingBasicFields.length - 1);
 }
-
 function editBasicFieldSetting(index) {
-  const field = _editingBasicFields[index];
-  const newName = prompt('字段名称：', field.name);
-  if (newName === null) return; // 取消
-  if (!newName.trim()) {
-    alert('字段名称不能为空');
-    return;
-  }
-  
-  const typeOptions = ['text', 'singlechoice', 'multiplechoice'];
-  const typeLabels = ['文本', '单选', '多选'];
-  let typeMsg = '字段类型：\n';
-  typeOptions.forEach((opt, i) => {
-    typeMsg += `${i + 1}. ${typeLabels[i]}\n`;
-  });
-  const typeChoice = prompt(typeMsg + '\n请输入数字 (1-3)：', String(typeOptions.indexOf(field.type || 'text') + 1));
-  if (typeChoice === null) return;
-  
-  const typeIndex = parseInt(typeChoice) - 1;
-  if (typeIndex < 0 || typeIndex >= typeOptions.length) {
-    alert('无效的选择');
-    return;
-  }
-  
-  const newType = typeOptions[typeIndex];
-  let newOptions = field.options || '';
-  
-  if (newType === 'singlechoice' || newType === 'multiplechoice') {
-    const optionsInput = prompt('选项（用逗号分隔）：', field.options || '');
-    if (optionsInput === null) return;
-    newOptions = optionsInput.trim();
-  }
-  
-  _editingBasicFields[index] = Object.assign({}, field, {
-    name: newName.trim(),
-    type: newType,
-    options: newOptions
-  });
-  
+  if (!canEditBasicFieldSettings() || !_editingBasicFields[index]) return;
+  const field=promptBasicFieldSetting(_editingBasicFields[index]);
+  if (!field) return;
+  const next=_editingBasicFields.map((f,i)=>i===index?field:f);
+  try { validateBasicFieldSettings(next); }
+  catch(e) { alert(e.message); return; }
+  _editingBasicFields=next;
   renderBasicFieldSettings();
 }
-
 function deleteBasicFieldSetting(index) {
-  if (!confirm('确定要删除这个字段吗？')) return;
-  _editingBasicFields.splice(index, 1);
+  if (!canEditBasicFieldSettings() || !_editingBasicFields[index]) return;
+  if (!confirm('删除“'+_editingBasicFields[index].name+'”的填写入口？\n保存设置后生效，已有门店中的历史值会保留。')) return;
+  _editingBasicFields.splice(index,1);
+  _editingBasicFields.forEach((f,i)=>f.sort=i+1);
   renderBasicFieldSettings();
 }
-
-function moveBasicFieldSetting(index, direction) {
-  const newIndex = index + direction;
-  if (newIndex < 0 || newIndex >= _editingBasicFields.length) return;
-  
-  const temp = _editingBasicFields[index];
-  _editingBasicFields[index] = _editingBasicFields[newIndex];
-  _editingBasicFields[newIndex] = temp;
-  
-  // 更新sort值
-  _editingBasicFields.forEach((f, i) => f.sort = i + 1);
-  
+function moveBasicFieldSetting(index,direction) {
+  if (!canEditBasicFieldSettings() || ![-1,1].includes(direction)) return;
+  const next=index+direction;
+  if (!_editingBasicFields[index] || !_editingBasicFields[next]) return;
+  [_editingBasicFields[index],_editingBasicFields[next]]=[_editingBasicFields[next],_editingBasicFields[index]];
+  _editingBasicFields.forEach((f,i)=>f.sort=i+1);
   renderBasicFieldSettings();
 }
-
 async function saveBasicFieldSettings() {
-  BASIC_FIELDS = JSON.parse(JSON.stringify(_editingBasicFields));
-  await saveBasicFields();
-  closeBasicFieldSettings();
-  render(); // 刷新主页面
-  alert('基本信息设置已保存！');
+  if (!isSuperAdmin() || _basicFieldsSaving) return;
+  try {
+    const fields=_editingBasicFields.map((f,i)=>({...f,key:basicFieldKey(f),sort:i+1}));
+    validateBasicFieldSettings(fields);
+    _basicFieldsSaving=true;
+    _basicFieldsMessage='';
+    renderBasicFieldSettings();
+    await saveBasicFieldsDraft(fields,_editingBasicFieldsBase,_basicFieldsSaveAttempt);
+    _basicFieldsSaving=false;
+    closeBasicFieldSettings();
+    render();
+    showToast('基本信息设置已保存，添加／编辑门店已同步');
+  } catch(e) {
+    _basicFieldsSaving=false;
+    _basicFieldsMessage='保存未完成：'+e.message+'。设置草稿已保留。'+(_basicFieldsSaveAttempt.body?'请点击“重试保存设置”核实保存结果。':'');
+    renderBasicFieldSettings();
+  }
 }
+
 
 // 导出基本信息字段配置
 function exportBasicFieldConfig() {
   const config = {
     basicFields: _editingBasicFields,
+    systemFields: SYSTEM_BASIC_FIELDS,
     exportTime: new Date().toISOString(),
-    version: '1.0'
+    version: '2.0'
   };
   
   const jsonStr = JSON.stringify(config, null, 2);
@@ -7665,45 +7477,14 @@ async function saveStore() {
     status = calculateStoreStatus(_editingStoreIdx);
   }
   
-  // 收集动态字段值
   const basicFieldValues = {};
-  BASIC_FIELDS.forEach(field => {
-    const fieldType = field.type || 'text';
-    if (fieldType === 'singlechoice') {
-      // 单选框类型
-      const checkedRadio = document.querySelector(`input[name="bf_${field.id}"]:checked`);
-      if (checkedRadio) {
-        basicFieldValues[field.name] = checkedRadio.value;
-      }
-    } else if (fieldType === 'multiplechoice') {
-      // 多选框类型 - 使用更可靠的选择器
-      const checkboxes = document.querySelectorAll(`input[type="checkbox"][data-field-id="${field.id}"]`);
-      const selectedValues = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
-      if (selectedValues.length > 0) {
-        basicFieldValues[field.name] = selectedValues.join(',');
-      }
-    } else {
-      // 文本类型
-      const el = document.getElementById(`bf_${field.id}`);
-      if (el) {
-        basicFieldValues[field.name] = el.value.trim();
-      }
-    }
-  });
-  
-  // 获取固定字段值
-  const storeTypeEl = document.getElementById('seStoreType');
-  const engineerEl = document.getElementById('seEngineer');
-  const renovationTypeEl = document.getElementById('seRenovationType');
+  BASIC_FIELDS.forEach(field => { basicFieldValues[basicFieldKey(field)] = readBasicFieldValue(field); });
   
   const storeData = { 
     '门店': name, 
     '姓名': person, 
     '区域': region, 
     '门店状态': status,
-    '门店类型': storeTypeEl ? storeTypeEl.value : '',
-    '工程负责人': engineerEl ? engineerEl.value.trim() : '',
-    '装修形式': renovationTypeEl ? renovationTypeEl.value : '',
     ...basicFieldValues
   };
   
@@ -8380,7 +8161,6 @@ async function initPageContent() {
   
   // 初始化默认字段
   initDefaultStoreFields();
-  initDefaultBasicFields();
 
   // 区域按钮
   initRegionButtons();
@@ -8732,59 +8512,41 @@ function hideLoginModal() {
   updateUserRoleDisplay();
 }
 
-// 渲染设置中心卡片
-function renderSettingsCards() {
-  const container = document.getElementById('settings-cards-container');
-  const quickContainer = document.getElementById('quick-action-cards');
-  if (!container) return;
+// 按原有角色权限，将业务操作显示在所属模块顶部。
+function renderModuleActions(role) {
+  const construction = document.getElementById('construction-module-actions');
+  const finance = document.getElementById('finance-module-actions');
+  let actions = '';
+  if (['superadmin', 'admin', 'engineer'].includes(role)) {
+    actions += '<button type="button" class="business-action-btn business-action-btn-primary" onclick="openStoreEditor()">＋ 添加门店</button>';
+  }
+  actions += '<button type="button" class="business-action-btn" onclick="openDashboardPanel()" title="选择组件，查看自定义数据看板">数据看板</button>';
+  if (role === 'superadmin') {
+    actions += '<button type="button" class="business-action-btn" onclick="openNodeEditor()">编辑节点</button>';
+    actions += '<button type="button" class="business-action-btn" onclick="openBasicFieldSettings()">基本信息设置</button>';
+  }
+  if (construction && construction.innerHTML !== actions) construction.innerHTML = actions;
+  const supplierAction = role === 'superadmin'
+    ? '<button type="button" class="business-action-btn" onclick="openSupplierManager()" title="管理供应商分类及名称">供应商设置</button>' : '';
+  if (finance && finance.innerHTML !== supplierAction) finance.innerHTML = supplierAction;
+}
 
+// 设置页保留通用的数据导入、导出和安全设置。
+function renderSettingsCards() {
   const currentUser = JSON.parse(localStorage.getItem('auth_current_user') || '{}');
   const role = currentUser.role || 'operator';
-
-  // 渲染快捷操作卡片
-  let quickHtml = '';
-  if (role === 'superadmin' || role === 'admin' || role === 'engineer') {
-    quickHtml += `
-      <div class="settings-card" onclick="openStoreEditor()">
-        <div class="settings-card-icon">➕</div>
-        <div class="settings-card-title">添加门店</div>
-        <div class="settings-card-desc">新增一家门店到系统中</div>
-      </div>
-    `;
-  }
-  quickHtml += `
-    <div class="settings-card" onclick="openDashboardPanel()">
-      <div class="settings-card-icon">📊</div>
-      <div class="settings-card-title">数据看板</div>
-      <div class="settings-card-desc">查看门店筹建数据概览</div>
-    </div>
-  `;
-  if (quickContainer) quickContainer.innerHTML = quickHtml;
-
+  renderModuleActions(role);
+  const container = document.getElementById('settings-cards-container');
+  if (!container) return;
   let html = '';
 
   // 超级管理员设置
   if (role === 'superadmin') {
     html += `
-      <div class="settings-card" onclick="openNodeEditor()">
-        <div class="settings-card-icon">📝</div>
-        <div class="settings-card-title">编辑节点</div>
-        <div class="settings-card-desc">配置各阶段节点名称和类型</div>
-      </div>
-      <div class="settings-card" onclick="openBasicFieldSettings()">
-        <div class="settings-card-icon">⚙️</div>
-        <div class="settings-card-title">基本信息设置</div>
-        <div class="settings-card-desc">配置门店基本信息字段</div>
-      </div>
       <div class="settings-card" onclick="openImportModal()">
         <div class="settings-card-icon">📥</div>
         <div class="settings-card-title">导入数据</div>
         <div class="settings-card-desc">从 Excel 导入门店数据</div>
-      </div>
-      <div class="settings-card" onclick="openSupplierManager()">
-        <div class="settings-card-icon">🏭</div>
-        <div class="settings-card-title">供应商管理</div>
-        <div class="settings-card-desc">管理供应商分类及名称</div>
       </div>
     `;
   }
@@ -8815,6 +8577,7 @@ function renderSettingsCards() {
 // 更新用户身份显示
 function updateUserRoleDisplay() {
   const currentUser = JSON.parse(localStorage.getItem('auth_current_user') || '{}');
+  renderModuleActions(currentUser.role || 'operator');
   const roleDisplay = document.getElementById('userRoleDisplay');
   if (roleDisplay && currentUser.role) {
     let roleText = '';
