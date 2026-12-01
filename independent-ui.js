@@ -54,7 +54,7 @@
     const root=document.getElementById(panels[key]);if(!root||!data)return;const revealed=revealGeneratedStore(key);if(capture&&!revealed)captureView(key);restoring.add(key);root.classList.add('im-root');
     root.innerHTML='<div class="im-toolbar"></div><div class="im-bulkbar"></div><div class="im-summary"></div><div class="im-table-wrap"></div><div class="im-pagination"></div>';
     const bar=root.querySelector('.im-toolbar'),search=document.createElement('input');search.className='im-search';search.placeholder='搜索全部列…';search.setAttribute('aria-label','搜索'+names[key]);search.value=states[key].search;
-    search.oninput=()=>{selections[key].clear();states[key].search=search.value;states[key].page=1;drawRows(key,{top:true});};bar.append(search,button('新增记录',()=>editRecord(key)),button('刷新',()=>reload(key)),button('清除筛选与排序',()=>{selections[key].clear();Object.assign(states[key],{search:'',filters:{},sort:null,page:1});search.value='';drawRows(key,{top:true});}));
+    search.oninput=()=>{selections[key].clear();states[key].search=search.value;states[key].page=1;drawRows(key,{top:true});};bar.append(search,button('新增记录',()=>editRecord(key)),button('刷新',()=>reload(key)),button('清除筛选与排序',()=>{selections[key].clear();Object.assign(states[key],{search:'',filters:{},sort:null});search.value='';drawRows(key);}));
     bar.append(button('取消全部冻结',()=>setFrozen(key,[]),'im-freeze-reset'));
     if(role==='superadmin')bar.append(button('列设置',()=>editSchema(key)));
     if(key==='contracts'){
@@ -77,7 +77,7 @@
     const matches=C.filterRows(data,key,states[key]).length,selectResults=root.querySelector('.im-select-results');selectResults.textContent='选择全部筛选结果（'+matches+' 条）';selectResults.disabled=!matches;
   }
   function setFrozen(key,ids){
-    states[key].frozen=ids;drawRows(key,{left:true});
+    states[key].frozen=ids;drawRows(key);
   }
   function frozenCell(cell,id){cell.classList.add('im-frozen-cell');cell.dataset.frozenId=id;cell.style.setProperty('--im-frozen-left','var(--im-left-'+id+', 0px)');}
   function layoutFrozen(key,grid){
@@ -90,7 +90,7 @@
     measure();if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(measure);headers.forEach(th=>observer.observe(th));frozenObservers[key]=observer;}
   }
   function drawRows(key,reset={}){
-    captureView(key);restoring.add(key);if(reset.top)states[key].view.top=0;if(reset.left)states[key].view.left=0;
+    captureView(key);restoring.add(key);if(reset.top)states[key].view.top=0;
     const root=document.getElementById(panels[key]),state=states[key],table=data.tables[key],rows=C.filterRows(data,key,state),size=state.pageSize==='all'?Math.max(1,rows.length):state.pageSize,totalPages=Math.max(1,Math.ceil(rows.length/size));state.page=Math.min(state.page,totalPages);
     state.frozen=state.frozen.filter(id=>table.columns.some(c=>c.id===id));
     state.filters=Object.fromEntries(Object.entries(state.filters).filter(([id])=>table.columns.some(c=>c.id===id)));if(state.sort&&!table.columns.some(c=>c.id===state.sort.id))state.sort=null;
@@ -105,7 +105,7 @@
       if(sorted){th.setAttribute('aria-sort',state.sort.dir===1?'ascending':'descending');const mark=document.createElement('span');mark.className='im-col-status';mark.textContent=state.sort.dir===1?' ↑':' ↓';th.querySelector('.im-col-label').append(mark);}
       const menu=document.createElement('select');menu.className='im-col-menu'+(filtered?' im-selected':'');menu.setAttribute('aria-label',col.label+'列操作');menu.title=col.label+'：排序、筛选、冻结'+(filtered?'（已筛选）':'')+(frozen?'（已冻结）':'');
       menu.innerHTML=`<option value="">${filtered?'已筛选':'操作'}</option><option value="asc">升序${sorted&&state.sort.dir===1?'（当前）':''}</option><option value="desc">降序${sorted&&state.sort.dir===-1?'（当前）':''}</option><option value="filter">${filtered?'修改筛选':'筛选'}</option><option value="freeze">${frozen?'取消冻结':'冻结'}</option>`;
-      menu.onchange=()=>{const action=menu.value;menu.value='';if(action==='asc'||action==='desc'){state.sort={id:col.id,dir:action==='asc'?1:-1};state.page=1;drawRows(key,{top:true});}else if(action==='filter')editFilter(key,col);else if(action==='freeze')setFrozen(key,frozen?state.frozen.filter(id=>id!==col.id):[col.id,...state.frozen]);};heading.append(menu);header.append(th);
+      menu.onchange=()=>{const action=menu.value;menu.value='';if(action==='asc'||action==='desc'){state.sort={id:col.id,dir:action==='asc'?1:-1};drawRows(key);}else if(action==='filter')editFilter(key,col);else if(action==='freeze')setFrozen(key,frozen?state.frozen.filter(id=>id!==col.id):[col.id,...state.frozen]);};heading.append(menu);header.append(th);
     }
     header.insertBefore(editHeader,header.children[frozenColumns.length]||null);
     const deleteHeader=document.createElement('th');deleteHeader.className='im-delete-col';deleteHeader.textContent='删除';header.append(deleteHeader);
@@ -316,8 +316,8 @@
     query.oninput=blank.onchange=updateCounts;for(const input of d.body.querySelectorAll('#im-min,#im-max'))input.oninput=updateCounts;updateCounts();
     d.body.querySelector('#im-clear-exact').onclick=()=>options.querySelectorAll('input').forEach(x=>x.checked=false);
     d.body.querySelector('#im-value-search').oninput=e=>options.querySelectorAll('label').forEach(l=>l.hidden=!l.dataset.filterValue.includes(e.target.value.toLocaleLowerCase()));
-    d.footer.append(button('清除此列筛选',()=>{selections[key].clear();delete states[key].filters[col.id];states[key].page=1;close(true);drawRows(key,{top:true});}));
-    const submit=button('应用筛选',()=>{},'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();const f={query:query.value,blank:blank.value,exact:[...options.querySelectorAll('input:checked')].map(x=>x.value),min:d.body.querySelector('#im-min')?.value||'',max:d.body.querySelector('#im-max')?.value||''};if(f.min&&f.max&&Number(col.type==='date'?C.day(f.min):f.min)>Number(col.type==='date'?C.day(f.max):f.max)){d.error.textContent='范围下限不能大于上限';return;}selections[key].clear();if(f.query||f.blank||f.exact.length||f.min||f.max)states[key].filters[col.id]=f;else delete states[key].filters[col.id];states[key].page=1;close(true);drawRows(key,{top:true});};
+    d.footer.append(button('清除此列筛选',()=>{selections[key].clear();delete states[key].filters[col.id];close(true);drawRows(key);}));
+    const submit=button('应用筛选',()=>{},'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();const f={query:query.value,blank:blank.value,exact:[...options.querySelectorAll('input:checked')].map(x=>x.value),min:d.body.querySelector('#im-min')?.value||'',max:d.body.querySelector('#im-max')?.value||''};if(f.min&&f.max&&Number(col.type==='date'?C.day(f.min):f.min)>Number(col.type==='date'?C.day(f.max):f.max)){d.error.textContent='范围下限不能大于上限';return;}selections[key].clear();if(f.query||f.blank||f.exact.length||f.min||f.max)states[key].filters[col.id]=f;else delete states[key].filters[col.id];close(true);drawRows(key);};
   }
   async function reload(key){
     if(loading)return;loading=true;const stamp=generation;
