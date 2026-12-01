@@ -56,6 +56,7 @@ module.exports=function(file,hooks={}){
   function save(body,role){
     if(!body||!['contracts','stores'].includes(body.table)||!['record','schema','delete','batchRecord','batchDelete'].includes(body.action))fail(400,'请求格式错误');
     if(!['superadmin','admin'].includes(role))fail(403,'没有编辑权限');
+    if(body.table==='contracts'&&(['AC','AD'].includes(body.column?.id)||Object.keys(body.values||{}).some(id=>['AC','AD'].includes(id))))fail(400,'门店名称和客户状态由关联信息自动计算，不能手动修改');
     if(body.action==='schema'&&role!=='superadmin')fail(403,'只有超级管理员可以修改列规则');
     if(!/^[a-zA-Z0-9_-]{8,100}$/.test(body.requestId||''))fail(400,'请求编号无效');
     return io.run(()=>{

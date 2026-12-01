@@ -1,5 +1,6 @@
 'use strict';
 const path=require('path'),crypto=require('crypto'),C=require('../sync-core'),I=require('../independent-core');
+const Summary=require('./contract-summary');
 const fail=(status,message)=>{const e=Error(message);e.status=status;throw e;};
 const canAdd=user=>user&&['superadmin','admin','engineer'].includes(user.role);
 module.exports=function(directory){
@@ -19,6 +20,7 @@ module.exports=function(directory){
    }
   },
   afterApply(before,after){
+   Summary.rememberStarts(before,after);
    const gone=before.stores.filter(row=>row._contractLink&&!after.stores.some(r=>r._syncId===row._syncId));
    if(!gone.length)return;const data=iio.read();let changed=false;
    for(const source of gone){const row=data.tables.stores.rows.find(r=>r.id===source._contractLink.storeRowId);if(row?.constructionId===source._syncId){delete row.constructionId;row.version++;changed=true;}}
@@ -42,7 +44,7 @@ module.exports=function(directory){
   const receipts=bio.read()._syncMeta.linkReceipts||[],orders=new Map();
   receipts.forEach((receipt,index)=>{if(receipt.result?.created)orders.set(receipt.result.rowId,index-receipts.length);});
   for(const row of data.tables.stores.rows)if(!Number.isSafeInteger(row.constructionCreatedOrder)&&orders.has(row.id))row.constructionCreatedOrder=orders.get(row.id);
-  return data;
+  return Summary.decorate(data,bio.read());
  }
  const independent={get:()=>bio.run(()=>withCreationOrder(independentStore.get())),save:(body,role)=>bio.run(()=>withCreationOrder(independentStore.save(body,role)))};
  function requireUser(user){if(!canAdd(user))fail(403,'当前账号没有添加或编辑筹建门店的权限');}

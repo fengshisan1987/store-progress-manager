@@ -57,6 +57,10 @@
     search.oninput=()=>{selections[key].clear();states[key].search=search.value;states[key].page=1;drawRows(key,{top:true});};bar.append(search,button('新增记录',()=>editRecord(key)),button('刷新',()=>reload(key)),button('清除筛选与排序',()=>{selections[key].clear();Object.assign(states[key],{search:'',filters:{},sort:null,page:1});search.value='';drawRows(key,{top:true});}));
     bar.append(button('取消全部冻结',()=>setFrozen(key,[]),'im-freeze-reset'));
     if(role==='superadmin')bar.append(button('列设置',()=>editSchema(key)));
+    if(key==='contracts'){
+      const count=associationIssues().length,b=button('关联异常（'+count+'）',showAssociationIssues,count?'im-warning':'');
+      b.title='单独查看合同重复、多家门店及状态冲突等需要核对的记录';bar.append(b);
+    }
     const exportButton=button('导出 Excel',()=>exportTable(key));exportButton.title='按当前搜索、筛选和排序导出全部符合条件的已保存记录，不受每页条数限制';bar.append(exportButton);
     const pageSizeLabel=document.createElement('label'),pageSizeSelect=document.createElement('select');pageSizeLabel.className='im-page-size';pageSizeLabel.append(document.createTextNode('每页显示：'));pageSizeSelect.setAttribute('aria-label',names[key]+'每页显示条数');pageSizeSelect.innerHTML=[20,50,100,200,'all'].map(size=>`<option value="${size}">${size==='all'?'全部':size+' 条'}</option>`).join('');pageSizeSelect.value=String(states[key].pageSize);pageSizeSelect.onchange=()=>{states[key].pageSize=pageSizeSelect.value==='all'?'all':Number(pageSizeSelect.value);states[key].page=1;drawRows(key,{top:true});};pageSizeLabel.append(pageSizeSelect);bar.append(pageSizeLabel);
     const note=document.createElement('span');note.className='im-note';note.textContent='新增 / 编辑后点击保存生效';bar.append(note);
@@ -92,7 +96,7 @@
     state.filters=Object.fromEntries(Object.entries(state.filters).filter(([id])=>table.columns.some(c=>c.id===id)));if(state.sort&&!table.columns.some(c=>c.id===state.sort.id))state.sort=null;
     const frozenColumns=state.frozen.map(id=>table.columns.find(c=>c.id===id)),otherColumns=table.columns.filter(c=>!state.frozen.includes(c.id)),columns=[...frozenColumns,...otherColumns];
     root.querySelector('.im-freeze-reset').disabled=!state.frozen.length;
-    root.querySelector('.im-summary').textContent=`共 ${table.rows.length} 条，当前符合条件 ${rows.length} 条。每列可筛选、排序、冻结；“待核对”可点击查看原因。`+(key==='stores'?' 自动生成的门店置顶（新生成的在前），其余记录按所选排序显示。':'');
+    root.querySelector('.im-summary').textContent=`共 ${table.rows.length} 条，当前符合条件 ${rows.length} 条。${state.sort?'当前按所选列排序；清除排序可恢复默认倒序。':'默认按新增先后倒序，最新记录在前。'}每列可筛选、排序、冻结；“待核对”可点击查看原因。`+(key==='stores'?' 自动生成的门店置顶（新生成的在前）。':'');
     const grid=document.createElement('table');grid.className='im-table';grid.innerHTML='<thead><tr></tr></thead><tbody></tbody>';
     const header=grid.querySelector('thead tr'),editHeader=document.createElement('th');editHeader.className='im-edit-col im-frozen-end';editHeader.textContent='编辑 / 核对';frozenCell(editHeader,'edit');
     const pageSelectLabel=document.createElement('label'),pageSelect=document.createElement('input');pageSelect.type='checkbox';pageSelect.className='im-page-select';pageSelect.setAttribute('aria-label','全选本页'+names[key]);pageSelectLabel.className='im-page-select-label';pageSelectLabel.append(pageSelect,document.createTextNode('本页全选'));editHeader.append(pageSelectLabel);
@@ -148,6 +152,22 @@
     form.onsubmit=e=>e.preventDefault();el.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const list=[...el.querySelectorAll('input,select,textarea,button')].filter(x=>!x.disabled&&x.offsetParent!==null),first=list[0],last=list.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};document.body.append(el);el.querySelector('button').focus({preventScroll:true});return d;
   }
   function showWarnings(warnings){const d=modal('记录待核对事项',true);if(!d)return;d.body.innerHTML='<p class="im-note">原记录已保留。历史问题不会导致记录被删除。</p><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>';}
+  function associationIssues(){return data.tables.contracts.rows.filter(r=>r.contractSummary?.issues.length);}
+  function associationIssueValues(rows){
+    return [['客户序号','客户姓名','合同编号','门店明细（序号 / 名称 / 状态）','筹建项目（名称 / 状态）','匹配到的状态及依据','待处理原因'],...rows.map(row=>{
+      const s=row.contractSummary;
+      return [row.values.A,row.values.B,row.values.C,s.stores.map(r=>(r.sequence||'序号未填写')+' / '+r.name+' / '+r.status).join('\n')||'未匹配',s.projects.map(r=>r.name+' / '+r.status).join('\n')||'未匹配',s.candidates.map(c=>c.status+'：'+c.reasons.join('；')).join('\n')||'无有效状态',s.issues.join('\n')].map(C.text);
+    })];
+  }
+  function showAssociationIssues(){
+    const rows=associationIssues(),d=modal('签约信息 · 关联异常（'+rows.length+'）');if(!d)return;
+    d.el.querySelector('.im-dialog').classList.add('im-association-dialog');
+    const note=document.createElement('p');note.className='im-banner';note.textContent='这里列出全部签约记录中的关联异常，不受主表筛选影响。请核对并修改来源记录；系统不会合并门店或自动选择冲突状态。';d.body.append(note);
+    if(!rows.length){const p=document.createElement('p');p.textContent='暂无关联异常';d.body.append(p);return;}
+    const values=associationIssueValues(rows),wrap=document.createElement('div'),table=document.createElement('table');wrap.className='im-association-wrap';table.className='im-association-table';
+    values.forEach((values,index)=>{const tr=document.createElement('tr');for(const value of values){const cell=document.createElement(index?'td':'th');cell.textContent=value;tr.append(cell);}table.append(tr);});wrap.append(table);d.body.append(wrap);
+    d.footer.append(button('导出异常清单',()=>{try{if(typeof XLSX==='undefined')throw Error('Excel 导出组件未加载');const book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(values);sheet['!cols']=[12,18,22,40,40,50,50].map(wch=>({wch}));sheet['!autofilter']={ref:sheet['!ref']};XLSX.utils.book_append_sheet(book,sheet,'关联异常');XLSX.writeFile(book,'签约关联异常.xlsx');}catch(e){d.error.textContent='导出失败：'+message(e);}},'im-primary'));
+  }
   function deleteRecord(key,id){
     const table=data.tables[key],row=table.rows.find(r=>r.id===id);if(!row)return;
     const d=modal('确认删除 · '+names[key],true);if(!d)return;
@@ -180,7 +200,7 @@
     const linkedRows=key==='stores'&&rows.some(row=>row.constructionId);
     const note=document.createElement('p');note.className='im-banner';note.textContent='将统一修改 '+rows.length+' 条记录。仅勾选的字段会更新，未勾选的字段保留；序号和自动计算、自动匹配的字段按原规则处理。'+(linkedRows?' 选中记录包含已关联的筹建门店，合同请在筹建门店中修改。':'');d.body.append(note);
     const fields=document.createElement('div');fields.className='im-fields';d.body.append(fields);const editors=[];
-    for(const col of table.columns.filter(col=>col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type)&&!(linkedRows&&['E','F'].includes(col.id)))){
+    for(const col of table.columns.filter(col=>!col.derived&&col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type)&&!(linkedRows&&['E','F'].includes(col.id)))){
       const field=document.createElement('div');field.className='im-field im-bulk-field';field.dataset.columnId=col.id;
       const useLabel=document.createElement('label'),use=document.createElement('input');use.type='checkbox';use.className='im-bulk-use';use.setAttribute('aria-label','批量修改：'+col.label);useLabel.className='im-bulk-field-label';useLabel.append(use,document.createTextNode(col.label));
       const editor=document.createElement('div');editor.className='im-bulk-editor';const clearLabel=document.createElement('label'),clear=document.createElement('input');clear.type='checkbox';clear.className='im-bulk-clear';clear.setAttribute('aria-label','清空：'+col.label);clearLabel.className='im-bulk-clear-label';clearLabel.append(clear,document.createTextNode('清空此字段'));
@@ -230,11 +250,11 @@
     const d=modal((original?'编辑':'新增')+names[key]);if(!d)return;const schemaVersion=table.schemaVersion;const issues=original?C.warnings(data,key,original):[];
     if(issues.length){const warning=document.createElement('div');warning.className='im-banner';warning.textContent='这条历史记录有待核对项：'+issues.join('；')+'。未修改的历史值会保留。';d.body.append(warning);}
     const grid=document.createElement('div');grid.className='im-fields';d.body.append(grid);const inputs=new Map(),computed=[];
-    function updateComputed(){for(const [col,input] of computed)input.value=col.type==='sequence'?(original?C.text(draft.values[col.id]):'保存后自动生成'):C.text(C.value(data,key,draft,col));}
+    function updateComputed(){for(const [col,input] of computed)input.value=col.derived&&!original?'保存后自动匹配':col.type==='sequence'?(original?C.text(draft.values[col.id]):'保存后自动生成'):C.text(C.value(data,key,draft,col));}
     function capture(){for(const [col,read] of inputs)draft.values[col.id]=read();updateComputed();}
     for(const col of table.columns){
       const field=document.createElement('label');field.className='im-field';field.innerHTML=`<span>${esc(col.label)}${col.required?' *':''}</span>`;const v=C.value(data,key,draft,col);grid.append(field);
-      if((['sequence','elapsed','customer'].includes(col.type)&&!(col.id==='A'&&original?.manualSequence))||(original?.constructionId&&['E','F'].includes(col.id))){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
+      if(col.derived||(['sequence','elapsed','customer'].includes(col.type)&&!(col.id==='A'&&original?.manualSequence))||(original?.constructionId&&['E','F'].includes(col.id))){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
       else if(col.type==='contract'){
         field.classList.add('im-full');const selected=document.createElement('div');selected.className='im-note';const query=document.createElement('input');query.placeholder='搜索合同编号、客户姓名或签约日期';query.setAttribute('aria-label','搜索客户合同');const results=document.createElement('div');results.className='im-contract-results';
         function choose(row){draft.contractId=row?.id||null;draft.values[col.id]=row?.values.C||'';selected.textContent=row?`已选：${row.values.C||'无编号'} · ${row.values.B||'无姓名'} · ${row.values.E||'无签约日期'}`:'未选择合同';query.value='';results.replaceChildren();d.dirty=true;updateComputed();}
@@ -256,7 +276,7 @@
   function editSchema(key){
     if(role!=='superadmin')return;const table=data.tables[key],d=modal('列设置 · '+names[key],true);if(!d)return;const version=table.schemaVersion;
     d.body.innerHTML='<div class="im-banner">修改规则后保留已有内容，不符合新规则的历史值会标记待核对。此处仅影响本模块。</div><div class="im-rule-fields"><label class="im-field"><span>选择列</span><select id="im-column"></select></label><label class="im-field"><span>填写类型</span><select id="im-type"></select></label><label><input id="im-required" type="checkbox"> 必填</label><label class="im-field" id="im-option-field"><span>选项（每行一个）</span><textarea id="im-options"></textarea></label><div id="im-date-sources"><label class="im-field"><span>开始日期列</span><select id="im-start"></select></label><label class="im-field"><span>结束日期列</span><select id="im-end"></select></label></div><label class="im-field"><span>填写说明</span><textarea id="im-help"></textarea></label></div>';
-    const find=id=>d.body.querySelector('#im-'+id),select=find('column');select.innerHTML=table.columns.map(c=>`<option value="${c.id}">${esc(c.label)}</option>`).join('');let selected=select.value;
+    const find=id=>d.body.querySelector('#im-'+id),select=find('column');select.innerHTML=table.columns.filter(c=>!c.derived).map(c=>`<option value="${c.id}">${esc(c.label)}</option>`).join('');let selected=select.value;
     function typeVisibility(){find('option-field').hidden=!['single','multi'].includes(find('type').value);find('date-sources').hidden=find('type').value!=='elapsed';}
     function load(){const c=table.columns.find(c=>c.id===select.value);find('type').innerHTML=Object.entries(C.types).filter(([t])=>t==='sequence'?c.id==='A':t==='contract'?key==='stores'&&c.id==='E':t==='customer'?key==='stores'&&c.id==='F':true).map(([t,label])=>`<option value="${t}">${label}</option>`).join('');find('type').value=c.type;find('required').checked=c.required;find('options').value=c.options.join('\n');find('help').value=c.help||'';for(const id of ['start','end']){find(id).innerHTML='<option value="">请选择</option>'+table.columns.filter(x=>x.type==='date'&&x.id!==c.id).map(x=>`<option value="${x.id}">${esc(x.label)}</option>`).join('');find(id).value=c[id]||'';}typeVisibility();}
     select.onchange=()=>{if(d.dirty&&!confirm('切换列会放弃尚未保存的规则，继续吗？')){select.value=selected;return;}selected=select.value;load();d.dirty=false;};find('type').onchange=typeVisibility;load();
@@ -267,10 +287,21 @@
     d.body.innerHTML='<div class="im-rule-fields"><label class="im-field"><span>包含文字</span><input id="im-f-query"></label><label class="im-field"><span>空值条件</span><select id="im-f-blank"><option value="">全部</option><option value="empty">仅空值</option><option value="filled">仅非空值</option></select></label><div id="im-range"></div><label class="im-field"><span>查找选项</span><input id="im-value-search" placeholder="缩小下面的选项列表"></label><div><button type="button" class="im-btn" id="im-clear-exact">取消所有勾选</button><span class="im-note"> 不勾选时不限制取值</span></div><div class="im-options" id="im-values"></div></div>';
     const query=d.body.querySelector('#im-f-query'),blank=d.body.querySelector('#im-f-blank');query.value=f.query||'';blank.value=f.blank||'';
     if(['date','number','elapsed','sequence'].includes(col.type)){const range=d.body.querySelector('#im-range');range.innerHTML=`<label class="im-field"><span>范围（含边界）</span><input id="im-min" type="${col.type==='date'?'date':'number'}" placeholder="最小值"><input id="im-max" type="${col.type==='date'?'date':'number'}" placeholder="最大值"></label>`;range.querySelector('#im-min').value=f.min||'';range.querySelector('#im-max').value=f.max||'';}
-    const values=[...new Set(data.tables[key].rows.map(r=>C.text(C.value(data,key,r,col))))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})),options=d.body.querySelector('#im-values');
-    for(const v of values){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=v;input.checked=f.exact?.includes(v)||false;label.append(input,document.createTextNode(v||'（空值）'));options.append(label);}
+    const values=[...new Set([...data.tables[key].rows.map(r=>C.text(C.value(data,key,r,col))),...(f.exact||[])])].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})),options=d.body.querySelector('#im-values'),countsByValue=new Map();
+    for(const v of values){const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span'),count=document.createElement('span');input.type='checkbox';input.value=v;input.checked=f.exact?.includes(v)||false;name.textContent=v||'（空值）';label.dataset.filterValue=name.textContent.toLocaleLowerCase();count.className='im-filter-count';label.append(input,name,count);options.append(label);countsByValue.set(v,count);}
+    const hint=document.createElement('small');hint.className='im-note';hint.textContent='数量按当前搜索、其他列及上方条件统计，不受分页限制。';options.before(hint);
+    function updateCounts(){
+      // Exclude this column's checked values so alternative choices keep useful counts.
+      const draft={query:query.value,min:d.body.querySelector('#im-min')?.value||'',max:d.body.querySelector('#im-max')?.value||'',blank:'',exact:[]};
+      const rows=C.filterRows(data,key,{...states[key],sort:null,filters:{...states[key].filters,[col.id]:draft}}),counts=new Map();let empty=0;
+      for(const row of rows){const v=C.text(C.value(data,key,row,col)),isEmpty=!v.trim();if(isEmpty)empty++;if(blank.value==='empty'&&!isEmpty||blank.value==='filled'&&isEmpty)continue;counts.set(v,(counts.get(v)||0)+1);}
+      for(const [v,label] of countsByValue)label.textContent='（'+(counts.get(v)||0)+'条）';
+      const blankCounts={'':rows.length,empty,filled:rows.length-empty},blankNames={'':'全部',empty:'仅空值',filled:'仅非空值'};
+      for(const option of blank.querySelectorAll('option'))option.textContent=blankNames[option.value]+'（'+blankCounts[option.value]+'条）';
+    }
+    query.oninput=blank.onchange=updateCounts;for(const input of d.body.querySelectorAll('#im-min,#im-max'))input.oninput=updateCounts;updateCounts();
     d.body.querySelector('#im-clear-exact').onclick=()=>options.querySelectorAll('input').forEach(x=>x.checked=false);
-    d.body.querySelector('#im-value-search').oninput=e=>options.querySelectorAll('label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+    d.body.querySelector('#im-value-search').oninput=e=>options.querySelectorAll('label').forEach(l=>l.hidden=!l.dataset.filterValue.includes(e.target.value.toLocaleLowerCase()));
     d.footer.append(button('清除此列筛选',()=>{selections[key].clear();delete states[key].filters[col.id];states[key].page=1;close(true);drawRows(key,{top:true});}));
     const submit=button('应用筛选',()=>{},'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();const f={query:query.value,blank:blank.value,exact:[...options.querySelectorAll('input:checked')].map(x=>x.value),min:d.body.querySelector('#im-min')?.value||'',max:d.body.querySelector('#im-max')?.value||''};if(f.min&&f.max&&Number(col.type==='date'?C.day(f.min):f.min)>Number(col.type==='date'?C.day(f.max):f.max)){d.error.textContent='范围下限不能大于上限';return;}selections[key].clear();if(f.query||f.blank||f.exact.length||f.min||f.max)states[key].filters[col.id]=f;else delete states[key].filters[col.id];states[key].page=1;close(true);drawRows(key,{top:true});};
   }
@@ -291,5 +322,5 @@
   };
   window.addEventListener('scroll',()=>{if(!dialog)captureVisible();},{passive:true});
   window.addEventListener('pagehide',captureVisible);
-  setInterval(async()=>{if(dialog||loading||!data||!sessionStorage.getItem('independent_token'))return;const key=Object.keys(panels).find(active);if(!key)return;const stamp=generation;try{const r=await api();if(stamp===generation&&r.data.revision!==data.revision){data=r.data;role=r.role;render(key);}}catch(e){if(e.status===401||e.status===403){window.IndependentUI.reset();reload(key);}}},15000);
+  setInterval(async()=>{if(dialog||loading||!data||!sessionStorage.getItem('independent_token'))return;const key=Object.keys(panels).find(active);if(!key)return;const stamp=generation;try{const r=await api();if(stamp===generation&&(r.data.revision!==data.revision||r.data.associationRevision!==data.associationRevision)){data=r.data;role=r.role;render(key);}}catch(e){if(e.status===401||e.status===403){window.IndependentUI.reset();reload(key);}}},15000);
 })();

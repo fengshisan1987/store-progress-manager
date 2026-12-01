@@ -10,6 +10,7 @@
     return x.localeCompare(y,'zh-CN',{numeric:true,sensitivity:'base'});
   }
   function value(data,key,row,col){
+    if(key==='contracts'&&col.derived)return row.contractSummary?.[col.id==='AC'?'storeName':'status']||'未匹配';
     if(key==='stores'&&row.constructionId&&['E','F'].includes(col.id)){
       const linked=data.tables.contracts.rows.find(r=>r.id===row.contractId);
       if(linked)return linked.values[col.id==='E'?'C':'B']||'';
@@ -30,7 +31,7 @@
     return '';
   }
   function warnings(data,key,row){
-    const t=data.tables[key],result=[];
+    const t=data.tables[key],result=key==='contracts'?[...(row.contractSummary?.issues||[])]:[];
     for(const c of t.columns){const v=value(data,key,row,c),err=fieldError(c,v);if(err)result.push(c.label+'：'+err);
       if(c.type==='elapsed'){const a=day(row.values[c.start]),b=day(row.values[c.end]);if(a!==null&&b!==null&&b<a)result.push(c.label+'：结束日期早于开始日期');}
     }
@@ -54,7 +55,10 @@
         return true;
       });
     });
-    if(state.sort){const c=cols.find(c=>c.id===state.sort.id);if(c)rows=rows.slice().sort((a,b)=>{const x=text(value(data,key,a,c)),y=text(value(data,key,b,c));if(!x||!y)return x? -1:y?1:0;const n=c.type==='date'?day(x):null,m=c.type==='date'?day(y):null;return (n!==null&&m!==null?n-m:compare(x,y))*state.sort.dir;});}
+    const sortedColumn=state.sort&&cols.find(c=>c.id===state.sort.id);
+    if(sortedColumn){const c=sortedColumn;rows.sort((a,b)=>{const x=text(value(data,key,a,c)),y=text(value(data,key,b,c));if(!x||!y)return x? -1:y?1:0;const n=c.type==='date'?day(x):null,m=c.type==='date'?day(y):null;return (n!==null&&m!==null?n-m:compare(x,y))*state.sort.dir;});}
+    // New records append to storage; edits keep their position. Reverse only this filtered copy.
+    else rows.reverse();
     if(key==='stores'){
       const generated=row=>Number.isSafeInteger(row.constructionCreatedOrder);
       rows=[...rows.filter(generated).sort((a,b)=>b.constructionCreatedOrder-a.constructionCreatedOrder),...rows.filter(row=>!generated(row))];
