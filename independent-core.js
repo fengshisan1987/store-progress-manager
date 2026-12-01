@@ -10,7 +10,11 @@
     return x.localeCompare(y,'zh-CN',{numeric:true,sensitivity:'base'});
   }
   function value(data,key,row,col){
-    if(key==='contracts'&&col.derived)return row.contractSummary?.[col.id==='AC'?'storeName':'status']||'未匹配';
+    if(key==='contracts'&&col.derived){
+      const manual=row.values[col.id];
+      if(col.manualAllowed&&typeof manual==='string'&&manual.trim())return manual;
+      return row.contractSummary?.[col.id==='AC'?'storeName':'status']||'未匹配';
+    }
     if(key==='stores'&&row.constructionId&&['E','F'].includes(col.id)){
       const linked=data.tables.contracts.rows.find(r=>r.id===row.contractId);
       if(linked)return linked.values[col.id==='E'?'C':'B']||'';

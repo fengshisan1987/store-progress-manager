@@ -199,11 +199,13 @@
     const context=selectedDialog(key,'批量编辑');if(!context)return;const {d,table,rows,targets}=context;
     const linkedRows=key==='stores'&&rows.some(row=>row.constructionId);
     const note=document.createElement('p');note.className='im-banner';note.textContent='将统一修改 '+rows.length+' 条记录。仅勾选的字段会更新，未勾选的字段保留；序号和自动计算、自动匹配的字段按原规则处理。'+(linkedRows?' 选中记录包含已关联的筹建门店，合同请在筹建门店中修改。':'');d.body.append(note);
+    if(key==='contracts')note.append(document.createTextNode(' 门店名称和客户状态可统一手动填写，也可恢复各自的自动判断。'));
     const fields=document.createElement('div');fields.className='im-fields';d.body.append(fields);const editors=[];
-    for(const col of table.columns.filter(col=>!col.derived&&col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type)&&!(linkedRows&&['E','F'].includes(col.id)))){
+    for(const col of table.columns.filter(col=>(!col.derived||col.manualAllowed)&&col.id!=='A'&&!['sequence','elapsed','customer'].includes(col.type)&&!(linkedRows&&['E','F'].includes(col.id)))){
       const field=document.createElement('div');field.className='im-field im-bulk-field';field.dataset.columnId=col.id;
       const useLabel=document.createElement('label'),use=document.createElement('input');use.type='checkbox';use.className='im-bulk-use';use.setAttribute('aria-label','批量修改：'+col.label);useLabel.className='im-bulk-field-label';useLabel.append(use,document.createTextNode(col.label));
       const editor=document.createElement('div');editor.className='im-bulk-editor';const clearLabel=document.createElement('label'),clear=document.createElement('input');clear.type='checkbox';clear.className='im-bulk-clear';clear.setAttribute('aria-label','清空：'+col.label);clearLabel.className='im-bulk-clear-label';clearLabel.append(clear,document.createTextNode('清空此字段'));
+      if(col.manualAllowed){clear.setAttribute('aria-label','恢复自动判断：'+col.label);clearLabel.lastChild.textContent='恢复自动判断（各自按关联信息计算）';}
       let read,chosenContract=null;
       if(col.type==='contract'){
         const selected=document.createElement('div');selected.className='im-note';selected.textContent='尚未选择合同';const query=document.createElement('input');query.placeholder='搜索合同编号、客户姓名';query.setAttribute('aria-label','批量选择客户合同');const results=document.createElement('div');results.className='im-contract-results';
@@ -228,13 +230,13 @@
       d.error.textContent='';const values={};let contractId;
       for(const item of editors){
         const {col,use,clear,read}=item;if(!use.checked)continue;const value=clear.checked?(col.type==='multi'?[]:''):read();
-        if(!clear.checked&&!C.text(value).trim()){d.error.textContent=col.label+'：请填写新值；若要清空，请勾选“清空此字段”。';return;}
+        if(!clear.checked&&!C.text(value).trim()){d.error.textContent=col.label+'：请填写新值；'+(col.manualAllowed?'若要使用自动结果，请勾选“恢复自动判断”。':'若要清空，请勾选“清空此字段”。');return;}
         if(col.type==='contract'){if(!clear.checked&&!item.contract()){d.error.textContent='请选择具体客户合同';return;}contractId=clear.checked?null:item.contract().id;}
         const error=C.fieldError(col,value);if(error){d.error.textContent=col.label+'：'+error;return;}values[col.id]=value;
       }
       if(!Object.keys(values).length){d.error.textContent='请至少勾选一个需要修改的字段';return;}
       patch={values,...(contractId!==undefined?{contractId}:{})};review.replaceChildren();const heading=document.createElement('h4');heading.textContent='确认将以下内容应用到 '+rows.length+' 条记录';review.append(heading);
-      const list=document.createElement('dl');list.className='im-delete-info';for(const [id,value] of Object.entries(values)){const title=document.createElement('dt'),description=document.createElement('dd');title.textContent=table.columns.find(col=>col.id===id).label;description.textContent=C.text(value)||'（清空）';list.append(title,description);}review.append(list);
+      const list=document.createElement('dl');list.className='im-delete-info';for(const [id,value] of Object.entries(values)){const col=table.columns.find(col=>col.id===id),title=document.createElement('dt'),description=document.createElement('dd');title.textContent=col.label;description.textContent=C.text(value)?(col.manualAllowed?'手动填写：':'')+C.text(value):col.manualAllowed?'恢复自动判断（按每条记录各自的关联信息）':'（清空）';list.append(title,description);}review.append(list);
       fields.hidden=true;review.hidden=false;back.hidden=false;submit.textContent='确认保存 '+rows.length+' 条';
     };
   }
@@ -249,12 +251,24 @@
     const table=data.tables[key],original=id?table.rows.find(r=>r.id===id):null,draft=original?C.copy(original):{values:{},contractId:null};
     const d=modal((original?'编辑':'新增')+names[key]);if(!d)return;const schemaVersion=table.schemaVersion;const issues=original?C.warnings(data,key,original):[];
     if(issues.length){const warning=document.createElement('div');warning.className='im-banner';warning.textContent='这条历史记录有待核对项：'+issues.join('；')+'。未修改的历史值会保留。';d.body.append(warning);}
-    const grid=document.createElement('div');grid.className='im-fields';d.body.append(grid);const inputs=new Map(),computed=[];
+    const grid=document.createElement('div');grid.className='im-fields';d.body.append(grid);const inputs=new Map(),computed=[],overrides=[];
     function updateComputed(){for(const [col,input] of computed)input.value=col.derived&&!original?'保存后自动匹配':col.type==='sequence'?(original?C.text(draft.values[col.id]):'保存后自动生成'):C.text(C.value(data,key,draft,col));}
-    function capture(){for(const [col,read] of inputs)draft.values[col.id]=read();updateComputed();}
+    function capture(){for(const [col,read] of inputs)draft.values[col.id]=read();for(const item of overrides)item.capture();updateComputed();}
     for(const col of table.columns){
       const field=document.createElement('label');field.className='im-field';field.innerHTML=`<span>${esc(col.label)}${col.required?' *':''}</span>`;const v=C.value(data,key,draft,col);grid.append(field);
-      if(col.derived||(['sequence','elapsed','customer'].includes(col.type)&&!(col.id==='A'&&original?.manualSequence))||(original?.constructionId&&['E','F'].includes(col.id))){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
+      if(col.derived&&col.manualAllowed){
+        field.dataset.columnId=col.id;
+        const mode=document.createElement('select'),input=document.createElement('input'),hint=document.createElement('small');
+        mode.setAttribute('aria-label',col.label+'录入方式');mode.innerHTML='<option value="auto">自动判断</option><option value="manual">手动填写</option>';
+        const existing=draft.values[col.id];let manual=typeof existing==='string'&&existing.trim()?existing:'',touched=false;
+        const automatic=original?C.text(original.contractSummary?.[col.id==='AC'?'storeName':'status']||'未匹配'):'保存后自动匹配';
+        mode.value=manual?'manual':'auto';input.setAttribute('aria-label',col.label);input.maxLength=20000;input.placeholder='请输入'+col.label;
+        function display(){input.readOnly=mode.value==='auto';input.value=input.readOnly?automatic:manual;hint.textContent=mode.value==='manual'?'当前自动判断：'+automatic+'。切换为“自动判断”可恢复。':'按已保存的关联信息判断，保存后更新。';}
+        mode.onchange=()=>{if(!input.readOnly)manual=input.value;touched=true;display();capture();d.dirty=true;};input.oninput=()=>{manual=input.value;capture();d.dirty=true;};
+        overrides.push({col,capture(){if(mode.value==='manual')draft.values[col.id]=input.value;else if(touched)draft.values[col.id]='';},validate(){return mode.value==='manual'&&!input.value.trim()?col.label+'：请填写手动内容，或切换为“自动判断”。':'';}});
+        field.append(mode,input,hint);display();
+      }
+      else if(col.derived||(['sequence','elapsed','customer'].includes(col.type)&&!(col.id==='A'&&original?.manualSequence))||(original?.constructionId&&['E','F'].includes(col.id))){const input=document.createElement('input');input.readOnly=true;field.append(input);computed.push([col,input]);}
       else if(col.type==='contract'){
         field.classList.add('im-full');const selected=document.createElement('div');selected.className='im-note';const query=document.createElement('input');query.placeholder='搜索合同编号、客户姓名或签约日期';query.setAttribute('aria-label','搜索客户合同');const results=document.createElement('div');results.className='im-contract-results';
         function choose(row){draft.contractId=row?.id||null;draft.values[col.id]=row?.values.C||'';selected.textContent=row?`已选：${row.values.C||'无编号'} · ${row.values.B||'无姓名'} · ${row.values.E||'无签约日期'}`:'未选择合同';query.value='';results.replaceChildren();d.dirty=true;updateComputed();}
@@ -271,7 +285,7 @@
       }
       const help=document.createElement('small');help.textContent=original?.manualSequence&&col.id==='A'?'手动填写序号，系统不会自动编号':original?.constructionId&&['E','F'].includes(col.id)?'已关联筹建门店，合同请在筹建门店中修改':col.help||C.types[col.type];field.append(help);
     }
-    updateComputed();const submit=button('保存',()=>{} ,'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();capture();save(d,{action:'record',table:key,schemaVersion,id:original?.id,version:original?.version,values:draft.values,contractId:draft.contractId});};
+    updateComputed();const submit=button('保存',()=>{} ,'im-primary');submit.type='submit';d.footer.append(submit);d.form.onsubmit=e=>{e.preventDefault();capture();const error=overrides.map(item=>item.validate()).find(Boolean);if(error){d.error.textContent=error;return;}save(d,{action:'record',table:key,schemaVersion,id:original?.id,version:original?.version,values:draft.values,contractId:draft.contractId});};
   }
   function editSchema(key){
     if(role!=='superadmin')return;const table=data.tables[key],d=modal('列设置 · '+names[key],true);if(!d)return;const version=table.schemaVersion;

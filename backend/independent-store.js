@@ -24,6 +24,14 @@ module.exports=function(file,hooks={}){
       if(!(typeof val==='string'||Array.isArray(val)&&val.length<=1000&&val.every(v=>typeof v==='string'))||Core.text(val).length>20000)fail(400,c.label+'内容格式错误或过长');
       row.values[c.id]=val;
     }
+    // Only explicit overrides are stored. Missing keys retain the existing mode;
+    // an empty string restores automatic calculation without changing its sources.
+    if(body.table==='contracts')for(const [id,label] of [['AC','门店名称'],['AD','客户状态']]){
+      if(!Object.hasOwn(body.values,id))continue;
+      const val=body.values[id];
+      if(typeof val!=='string'||val.length>20000)fail(400,label+'内容格式错误或过长');
+      if(val.trim())row.values[id]=val.trim();else delete row.values[id];
+    }
     if(!old&&table.columns.find(c=>c.id==='A').type==='sequence'){const seq=String(table.nextSequence++);row.values.A=body.table==='stores'?seq.padStart(5,'0'):seq;}
     if(/^\d+$/.test(row.values.A||'')&&Number.isSafeInteger(Number(row.values.A)))table.nextSequence=Math.max(table.nextSequence,Number(row.values.A)+1);
     if(old?.constructionId){
@@ -56,7 +64,7 @@ module.exports=function(file,hooks={}){
   function save(body,role){
     if(!body||!['contracts','stores'].includes(body.table)||!['record','schema','delete','batchRecord','batchDelete'].includes(body.action))fail(400,'请求格式错误');
     if(!['superadmin','admin'].includes(role))fail(403,'没有编辑权限');
-    if(body.table==='contracts'&&(['AC','AD'].includes(body.column?.id)||Object.keys(body.values||{}).some(id=>['AC','AD'].includes(id))))fail(400,'门店名称和客户状态由关联信息自动计算，不能手动修改');
+    if(body.table==='contracts'&&body.action==='schema'&&['AC','AD'].includes(body.column?.id))fail(400,'此列保留自动判断规则，请在记录编辑中选择自动判断或手动填写');
     if(body.action==='schema'&&role!=='superadmin')fail(403,'只有超级管理员可以修改列规则');
     if(!/^[a-zA-Z0-9_-]{8,100}$/.test(body.requestId||''))fail(400,'请求编号无效');
     return io.run(()=>{
@@ -87,6 +95,7 @@ module.exports=function(file,hooks={}){
         }else{
           if(!body.values||typeof body.values!=='object'||Array.isArray(body.values)||!Object.keys(body.values).length)fail(400,'请选择需要修改的字段');
           for(const id of Object.keys(body.values)){
+            if(body.table==='contracts'&&['AC','AD'].includes(id))continue;
             const col=table.columns.find(c=>c.id===id);
             if(!col||id==='A'||['sequence','elapsed','customer'].includes(col.type))fail(400,'此字段不能批量直接修改');
           }

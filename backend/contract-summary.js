@@ -1,8 +1,8 @@
 'use strict';
 const text=v=>String(v==null?'':v).trim();
 const columns=[
- {id:'AC',label:'门店名称',type:'text',derived:true,required:false,options:[],help:'按合同关联门店信息明细；多家门店请查看关联异常，不能手动填写'},
- {id:'AD',label:'客户状态',type:'text',derived:true,required:false,options:[],help:'根据已保存的合同、门店状态及筹建进度自动判断；冲突请查看关联异常，不能手动填写'}
+ {id:'AC',label:'门店名称',type:'text',derived:true,manualAllowed:true,required:false,options:[],help:'默认按合同关联门店信息；可手动填写，保存后优先显示手动内容。选择自动判断可恢复自动结果。'},
+ {id:'AD',label:'客户状态',type:'text',derived:true,manualAllowed:true,required:false,options:[],help:'默认按合同、门店状态及筹建进度自动判断；可手动填写，保存后优先显示手动内容。选择自动判断可恢复自动结果。'}
 ];
 function identity(source){return {storeId:source._syncId,contractId:source._contractLink?.contractId||null,number:text(source['合同编号']),name:text(source['门店'])};}
 // Keep a private record of starts when business data is saved. Removing a project
