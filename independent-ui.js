@@ -21,7 +21,7 @@
   const states={contracts:rememberedState('contracts'),stores:rememberedState('stores')},frozenObservers={},restoring=new Set(),restoreVersions={};
   const selections={contracts:new Map(),stores:new Map()};
   let data=null,role='',dialog=null,loading=false,generation=0,currentKey=null;
-  let monthlyMode='nonChannel',monthlyChart=null,monthlyObserver=null;
+  let monthlyMode='nonChannel',monthlyStatus='all',monthlyChart=null,monthlyObserver=null;
   const monthlyPanel=()=>document.getElementById('contract-subtab-dashboard-panel');
   const monthlyVisible=()=>active('contracts')&&monthlyPanel()?.style.display!=='none'&&!!monthlyPanel();
   function disposeMonthly(){monthlyObserver?.disconnect();monthlyObserver=null;monthlyChart?.dispose();monthlyChart=null;}
@@ -32,20 +32,25 @@
   }
   function renderMonthly(){
     const root=monthlyPanel();if(!root||!data)return;
-    let stats;try{stats=C.monthlyContracts(data.tables.contracts,monthlyMode);}catch(e){monthlyError(e);return;}
+    let stats;try{stats=C.monthlyContracts(data.tables.contracts,monthlyMode,monthlyStatus);}catch(e){monthlyError(e);return;}
     root.classList.add('im-root');
     if(!root.querySelector('.im-monthly-chart')){
       disposeMonthly();
-      root.innerHTML='<section class="im-monthly-card" aria-labelledby="im-monthly-title"><div class="im-monthly-heading"><div><h3 id="im-monthly-title">月度签约数据</h3><p class="im-note">按客户签约日期统计 · 2023—2026 年</p></div><div class="im-monthly-controls"><label for="im-monthly-mode">客户签约店型模式</label><select id="im-monthly-mode"></select></div></div><div class="im-monthly-totals"></div><p class="im-monthly-summary im-note" role="status" aria-live="polite"></p><div class="im-monthly-chart" role="img" aria-label="2023年至2026年月度签约数量分组柱状图，详细数字可在下方月度明细查看"></div><p class="im-monthly-chart-error im-note" hidden></p><details class="im-monthly-details"><summary>查看月度明细</summary><div class="im-monthly-table-wrap"></div></details><p class="im-monthly-rule im-note">统计已保存的签约记录，每条记录计 1 单；不受签约明细的搜索、筛选及分页影响。客户状态按明细当前显示值判断，包含自动判断及手动填写。</p></section>';
+      root.innerHTML='<section class="im-monthly-card" aria-labelledby="im-monthly-title"><div class="im-monthly-heading"><div><h3 id="im-monthly-title">月度签约数据</h3><p class="im-note">按客户签约日期统计 · 2023—2026 年</p></div><div class="im-monthly-controls"><label for="im-monthly-mode">客户签约店型模式</label><select id="im-monthly-mode"></select><label for="im-monthly-status">客户状态</label><select id="im-monthly-status"></select></div></div><div class="im-monthly-totals"></div><p class="im-monthly-summary im-note" role="status" aria-live="polite"></p><div class="im-monthly-chart" role="img" aria-label="2023年至2026年月度签约数量分组柱状图，详细数字可在下方月度明细查看"></div><p class="im-monthly-chart-error im-note" hidden></p><details class="im-monthly-details"><summary>查看月度明细</summary><div class="im-monthly-table-wrap"></div></details><p class="im-monthly-rule im-note">统计已保存的签约记录，每条记录计 1 单；不受签约明细的搜索、筛选及分页影响。客户状态按明细当前显示值判断，包含自动判断及手动填写。</p></section>';
       root.querySelector('.im-monthly-controls').append(button('刷新',()=>reload('contracts')));
       root.querySelector('#im-monthly-mode').onchange=e=>{monthlyMode=e.target.value;renderMonthly();};
+      root.querySelector('#im-monthly-status').onchange=e=>{monthlyStatus=e.target.value;renderMonthly();};
     }
     const select=root.querySelector('#im-monthly-mode'),choices=[['nonChannel','非渠道店（默认）',stats.nonChannelCount],['all','全部店型',stats.allCount],...stats.modes.map(({mode,count})=>['mode:'+mode,mode||'未填写',count])];
     if(!choices.some(([id])=>id===monthlyMode))choices.push([monthlyMode,monthlyMode.slice(5)||'未填写',0]);
     select.innerHTML=choices.map(([id,label,count])=>'<option value="'+esc(id)+'">'+esc(label)+'（'+count+' 单）</option>').join('');select.value=monthlyMode;
+    const statusSelect=root.querySelector('#im-monthly-status'),statusChoices=[['all','全部状态（默认）',stats.allStatusCount],...stats.statuses.map(({status,count})=>['status:'+status,status||'未填写',count])];
+    if(!statusChoices.some(([id])=>id===monthlyStatus))statusChoices.push([monthlyStatus,monthlyStatus.slice(7)||'未填写',0]);
+    statusSelect.innerHTML=statusChoices.map(([id,label,count])=>'<option value="'+esc(id)+'">'+esc(label)+'（'+count+' 单）</option>').join('');statusSelect.value=monthlyStatus;
+
     root.querySelector('.im-monthly-totals').innerHTML=stats.series.map(s=>'<div><span>'+s.year+' 年</span><strong>'+s.total+'<small> 单</small></strong></div>').join('');
-    const scope=choices.find(([id])=>id===monthlyMode)[1];
-    root.querySelector('.im-monthly-summary').textContent='当前：'+scope+' · 四年合计 '+stats.total+' 单。'+(monthlyMode==='nonChannel'?'默认排除渠道店。':'')+'已排除客户职业为“店长改制”或客户状态为“已解约”的记录。'+(stats.total===0?'当前条件下暂无签约数据。':'')+(stats.invalidDate?'有 '+stats.invalidDate+' 条签约日期未填写或无效，未计入。':'')+(stats.outsideYears?'有 '+stats.outsideYears+' 条签约日期不在 2023—2026 年，未计入。':'')+(monthlyMode==='nonChannel'&&stats.modes.some(m=>m.mode===''&&m.count)?'店型未填写的记录也计入非渠道店。':'');
+    const scope=choices.find(([id])=>id===monthlyMode)[1],statusScope=statusChoices.find(([id])=>id===monthlyStatus)[1];
+    root.querySelector('.im-monthly-summary').textContent='当前：'+scope+' · '+statusScope+' · 四年合计 '+stats.total+' 单。'+(monthlyMode==='nonChannel'?'默认排除渠道店。':'')+'已排除客户职业为“店长改制”的记录。'+(monthlyStatus==='all'?'全部状态包含已解约客户。':'')+(stats.total===0?'当前条件下暂无签约数据。':'')+(stats.invalidDate?'有 '+stats.invalidDate+' 条签约日期未填写或无效，未计入。':'')+(stats.outsideYears?'有 '+stats.outsideYears+' 条签约日期不在 2023—2026 年，未计入。':'')+(monthlyMode==='nonChannel'&&stats.modes.some(m=>m.mode===''&&m.count)?'店型未填写的记录也计入非渠道店。':'');
     root.querySelector('.im-monthly-table-wrap').innerHTML='<table class="im-monthly-table"><caption>各年份每月签约数量（单）</caption><thead><tr><th scope="col">月份</th>'+stats.years.map(y=>'<th scope="col">'+y+' 年</th>').join('')+'</tr></thead><tbody>'+stats.months.map((m,i)=>'<tr><th scope="row">'+m+' 月</th>'+stats.series.map(s=>'<td>'+s.months[i]+'</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th scope="row">合计</th>'+stats.series.map(s=>'<td>'+s.total+'</td>').join('')+'</tr></tfoot></table>';
     const container=root.querySelector('.im-monthly-chart'),chartError=root.querySelector('.im-monthly-chart-error');
     try{
@@ -368,7 +373,7 @@
     beforeTabSwitch:tab=>{captureVisible();currentKey=null;rememberTab(tab);},
     beforeSubTab:(key,tab)=>{captureView(key);currentKey=null;rememberTab(tab==='detail'?(key==='contracts'?'contract':'storeinfo'):null);},
     restoreTab:()=>{const tab=readPreference('independent_last_tab');if(['contract','storeinfo'].includes(tab))window.switchTab?.(tab);},
-    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;disposeMonthly();monthlyPanel()?.replaceChildren();monthlyMode='nonChannel';sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');sessionStorage.removeItem('independent_new_store');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
+    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;disposeMonthly();monthlyPanel()?.replaceChildren();monthlyMode='nonChannel';monthlyStatus='all';sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');sessionStorage.removeItem('independent_new_store');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
   };
   window.addEventListener('resize',()=>{if(monthlyVisible())monthlyChart?.resize();});
   window.addEventListener('scroll',()=>{if(!dialog)captureVisible();},{passive:true});
