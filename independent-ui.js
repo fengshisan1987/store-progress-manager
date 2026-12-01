@@ -21,6 +21,40 @@
   const states={contracts:rememberedState('contracts'),stores:rememberedState('stores')},frozenObservers={},restoring=new Set(),restoreVersions={};
   const selections={contracts:new Map(),stores:new Map()};
   let data=null,role='',dialog=null,loading=false,generation=0,currentKey=null;
+  let monthlyMode='nonChannel',monthlyChart=null,monthlyObserver=null;
+  const monthlyPanel=()=>document.getElementById('contract-subtab-dashboard-panel');
+  const monthlyVisible=()=>active('contracts')&&monthlyPanel()?.style.display!=='none'&&!!monthlyPanel();
+  function disposeMonthly(){monthlyObserver?.disconnect();monthlyObserver=null;monthlyChart?.dispose();monthlyChart=null;}
+  function monthlyError(error){
+    const root=monthlyPanel();if(!root)return;disposeMonthly();root.classList.add('im-root');
+    root.innerHTML='<section class="im-monthly-card"><h3>月度签约数据</h3><p role="alert">'+esc(message(error))+'</p></section>';
+    root.firstElementChild.append(button(error.status===401?'重新登录':'重试',()=>error.status===401?showLoginModal():reload('contracts')));
+  }
+  function renderMonthly(){
+    const root=monthlyPanel();if(!root||!data)return;
+    let stats;try{stats=C.monthlyContracts(data.tables.contracts,monthlyMode);}catch(e){monthlyError(e);return;}
+    root.classList.add('im-root');
+    if(!root.querySelector('.im-monthly-chart')){
+      disposeMonthly();
+      root.innerHTML='<section class="im-monthly-card" aria-labelledby="im-monthly-title"><div class="im-monthly-heading"><div><h3 id="im-monthly-title">月度签约数据</h3><p class="im-note">按客户签约日期统计 · 2023—2026 年</p></div><div class="im-monthly-controls"><label for="im-monthly-mode">客户签约店型模式</label><select id="im-monthly-mode"></select></div></div><div class="im-monthly-totals"></div><p class="im-monthly-summary im-note" role="status" aria-live="polite"></p><div class="im-monthly-chart" role="img" aria-label="2023年至2026年月度签约数量分组柱状图，详细数字可在下方月度明细查看"></div><p class="im-monthly-chart-error im-note" hidden></p><details class="im-monthly-details"><summary>查看月度明细</summary><div class="im-monthly-table-wrap"></div></details><p class="im-monthly-rule im-note">统计已保存的签约记录，每条记录计 1 单；不受签约明细的搜索、筛选及分页影响。客户状态按明细当前显示值判断，包含自动判断及手动填写。</p></section>';
+      root.querySelector('.im-monthly-controls').append(button('刷新',()=>reload('contracts')));
+      root.querySelector('#im-monthly-mode').onchange=e=>{monthlyMode=e.target.value;renderMonthly();};
+    }
+    const select=root.querySelector('#im-monthly-mode'),choices=[['nonChannel','非渠道店（默认）',stats.nonChannelCount],['all','全部店型',stats.allCount],...stats.modes.map(({mode,count})=>['mode:'+mode,mode||'未填写',count])];
+    if(!choices.some(([id])=>id===monthlyMode))choices.push([monthlyMode,monthlyMode.slice(5)||'未填写',0]);
+    select.innerHTML=choices.map(([id,label,count])=>'<option value="'+esc(id)+'">'+esc(label)+'（'+count+' 单）</option>').join('');select.value=monthlyMode;
+    root.querySelector('.im-monthly-totals').innerHTML=stats.series.map(s=>'<div><span>'+s.year+' 年</span><strong>'+s.total+'<small> 单</small></strong></div>').join('');
+    const scope=choices.find(([id])=>id===monthlyMode)[1];
+    root.querySelector('.im-monthly-summary').textContent='当前：'+scope+' · 四年合计 '+stats.total+' 单。'+(monthlyMode==='nonChannel'?'默认排除渠道店。':'')+'已排除客户职业为“店长改制”或客户状态为“已解约”的记录。'+(stats.total===0?'当前条件下暂无签约数据。':'')+(stats.invalidDate?'有 '+stats.invalidDate+' 条签约日期未填写或无效，未计入。':'')+(stats.outsideYears?'有 '+stats.outsideYears+' 条签约日期不在 2023—2026 年，未计入。':'')+(monthlyMode==='nonChannel'&&stats.modes.some(m=>m.mode===''&&m.count)?'店型未填写的记录也计入非渠道店。':'');
+    root.querySelector('.im-monthly-table-wrap').innerHTML='<table class="im-monthly-table"><caption>各年份每月签约数量（单）</caption><thead><tr><th scope="col">月份</th>'+stats.years.map(y=>'<th scope="col">'+y+' 年</th>').join('')+'</tr></thead><tbody>'+stats.months.map((m,i)=>'<tr><th scope="row">'+m+' 月</th>'+stats.series.map(s=>'<td>'+s.months[i]+'</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th scope="row">合计</th>'+stats.series.map(s=>'<td>'+s.total+'</td>').join('')+'</tr></tfoot></table>';
+    const container=root.querySelector('.im-monthly-chart'),chartError=root.querySelector('.im-monthly-chart-error');
+    try{
+      if(!window.echarts)throw Error('图表组件未加载，可展开下方月度明细查看数据。');
+      if(!monthlyChart){monthlyChart=window.echarts.init(container);if(window.ResizeObserver){monthlyObserver=new window.ResizeObserver(()=>{if(monthlyVisible())monthlyChart?.resize();});monthlyObserver.observe(container);}}
+      monthlyChart.setOption({color:['#1677ff','#13a8a8','#8b5cf6','#f59e0b'],animationDuration:300,legend:{top:8,data:stats.years.map(String)},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:value=>value+' 单',confine:true},grid:{left:25,right:20,top:65,bottom:20,containLabel:true},xAxis:{type:'category',data:stats.months.map(m=>m+'月'),axisTick:{alignWithLabel:true},axisLabel:{interval:0}},yAxis:{type:'value',name:'签约数量（单）',min:0,minInterval:1,splitLine:{lineStyle:{color:'#edf0f5'}}},series:stats.series.map(s=>({name:String(s.year),type:'bar',data:s.months,barMaxWidth:22,barGap:'15%',emphasis:{focus:'series'}}))},true);
+      monthlyChart.resize();chartError.hidden=true;
+    }catch(e){chartError.hidden=false;chartError.textContent='图表暂时无法显示，请查看下方月度明细。';}
+  }
   const nextFrame=fn=>window.requestAnimationFrame?window.requestAnimationFrame(fn):fn();
   function remember(key){writePreference('independent_view_'+key,{version:1,...states[key]});}
   function visible(key){const root=document.getElementById(panels[key]);return active(key)&&root&&root.style.display!=='none'&&(!root.getClientRects||root.getClientRects().length>0);}
@@ -51,6 +85,7 @@
     sessionStorage.removeItem('independent_new_store');remember('stores');return true;
   }
   function render(key,capture=true){
+    if(key==='contracts'&&monthlyVisible()){renderMonthly();return;}
     const root=document.getElementById(panels[key]);if(!root||!data)return;const revealed=revealGeneratedStore(key);if(capture&&!revealed)captureView(key);restoring.add(key);root.classList.add('im-root');
     root.innerHTML='<div class="im-toolbar"></div><div class="im-bulkbar"></div><div class="im-summary"></div><div class="im-table-wrap"></div><div class="im-pagination"></div>';
     const bar=root.querySelector('.im-toolbar'),search=document.createElement('input');search.className='im-search';search.placeholder='搜索全部列…';search.setAttribute('aria-label','搜索'+names[key]);search.value=states[key].search;
@@ -322,18 +357,20 @@
   async function reload(key){
     if(loading)return;loading=true;const stamp=generation;
     try{const result=await api();if(stamp!==generation)return;data=result.data;role=result.role;render(currentKey||key);}
-    catch(e){if(stamp!==generation)return;key=currentKey||key;captureView(key);const root=document.getElementById(panels[key]);root.classList.add('im-root');root.innerHTML='<div class="im-summary">'+esc(message(e))+'</div>';if(e.status===401)root.append(button('重新登录',()=>showLoginModal()));else root.append(button('重试',()=>reload(key)));}
+    catch(e){if(stamp!==generation)return;key=currentKey||key;if(key==='contracts'&&monthlyVisible()){monthlyError(e);return;}captureView(key);const root=document.getElementById(panels[key]);root.classList.add('im-root');root.innerHTML='<div class="im-summary">'+esc(message(e))+'</div>';if(e.status===401)root.append(button('重新登录',()=>showLoginModal()));else root.append(button('重试',()=>reload(key)));}
     finally{loading=false;}
   }
   function rememberTab(tab){writePreference('independent_last_tab',['contract','storeinfo'].includes(tab)?tab:null);}
   window.IndependentUI={
+    openContractDashboard:()=>{currentKey='contracts';if(data)renderMonthly();else if(monthlyPanel())monthlyPanel().innerHTML='<div class="im-summary" role="status">正在加载月度签约数据…</div>';reload('contracts');},
     revealGeneratedStore:id=>{if(typeof id==='string')writePreference('independent_new_store',id);},
     open:key=>{const wasCurrent=currentKey===key;currentKey=key;if(data)render(key,wasCurrent);reload(key);},
     beforeTabSwitch:tab=>{captureVisible();currentKey=null;rememberTab(tab);},
     beforeSubTab:(key,tab)=>{captureView(key);currentKey=null;rememberTab(tab==='detail'?(key==='contracts'?'contract':'storeinfo'):null);},
     restoreTab:()=>{const tab=readPreference('independent_last_tab');if(['contract','storeinfo'].includes(tab))window.switchTab?.(tab);},
-    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');sessionStorage.removeItem('independent_new_store');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
+    reset:()=>{generation++;data=null;role='';currentKey=null;loading=false;disposeMonthly();monthlyPanel()?.replaceChildren();monthlyMode='nonChannel';sessionStorage.removeItem('independent_token');sessionStorage.removeItem('independent_last_tab');sessionStorage.removeItem('independent_new_store');restoring.clear();if(dialog){dialog.saving=false;close(true);}for(const key of Object.keys(panels)){document.getElementById(panels[key])?.replaceChildren();frozenObservers[key]?.disconnect();delete frozenObservers[key];sessionStorage.removeItem('independent_frozen_'+key);sessionStorage.removeItem('independent_view_'+key);selections[key].clear();states[key]=freshState();}}
   };
+  window.addEventListener('resize',()=>{if(monthlyVisible())monthlyChart?.resize();});
   window.addEventListener('scroll',()=>{if(!dialog)captureVisible();},{passive:true});
   window.addEventListener('pagehide',captureVisible);
   setInterval(async()=>{if(dialog||loading||!data||!sessionStorage.getItem('independent_token'))return;const key=Object.keys(panels).find(active);if(!key)return;const stamp=generation;try{const r=await api();if(stamp===generation&&(r.data.revision!==data.revision||r.data.associationRevision!==data.associationRevision)){data=r.data;role=r.role;render(key);}}catch(e){if(e.status===401||e.status===403){window.IndependentUI.reset();reload(key);}}},15000);

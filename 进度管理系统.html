@@ -2223,11 +2223,11 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261201-column-position-release"></script>
-<script src="./construction-links-ui.js?v=20261201-column-position-release"></script>
+<script src="./sync-client.js?v=20261201-monthly-contracts-release"></script>
+<script src="./construction-links-ui.js?v=20261201-monthly-contracts-release"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
-<link rel="stylesheet" href="independent-ui.css?v=20261201-column-position-release">
+<link rel="stylesheet" href="independent-ui.css?v=20261201-monthly-contracts-release">
 </head>
 <body>
 
@@ -2736,11 +2736,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 
     <!-- 签约信息看板子tab -->
     <div id="contract-subtab-dashboard-panel" style="display:none;">
-      <div style="text-align:center;padding:80px 20px;color:#999;">
-        <div style="font-size:48px;margin-bottom:16px;">📊</div>
-        <div style="font-size:16px;margin-bottom:8px;">签约信息看板</div>
-        <div style="font-size:14px;color:#bbb;">功能开发中，敬请期待...</div>
-      </div>
+      <div class="im-summary" role="status">正在加载月度签约数据…</div>
     </div>
   </div>
 </div>
@@ -10250,6 +10246,7 @@ function switchContractSubTab(tab) {
     dashboardPanel.style.display = 'block';
   }
   if(tab === 'detail') window.IndependentUI?.open('contracts');
+  else window.IndependentUI?.openContractDashboard();
 }
 
 // 切换推广信息相关子tab
@@ -15506,7 +15503,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script src="independent-core.js?v=20261201-column-position-release"></script>
-<script src="independent-ui.js?v=20261201-column-position-release"></script>
+<script src="independent-core.js?v=20261201-monthly-contracts-release"></script>
+<script src="independent-ui.js?v=20261201-monthly-contracts-release"></script>
 </body>
 </html>
