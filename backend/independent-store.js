@@ -4,11 +4,12 @@ const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e
 module.exports=function(file,hooks={}){
   const io=require('./store-io')(file);
   function read(){const d=io.read();if(d.format!==1)throw Error('独立数据格式错误');return d;}
-  function publicData(d){const x=Core.copy(d);delete x.receipts;delete x.deletedRecords;for(const t of Object.values(x.tables)){delete t.source;delete t.nextSequence;}return x;}
+  function publicData(d){const x=Core.copy(d);delete x.receipts;delete x.deletedRecords;for(const t of Object.values(x.tables)){delete t.source;delete t.nextSequence;}return Core.addStoreFeeColumns(x);}
   const write=io.write;
   function applyRecord(data,body){
     const table=data.tables[body.table];
     if(!body.values||typeof body.values!=='object'||Array.isArray(body.values))fail(400,'记录内容无效');
+    if(body.table==='stores'&&Object.keys(body.values).some(Core.isStoreFeeColumn))fail(400,'门店配送费、门店管理费自动引用签约信息，请到签约信息明细修改');
     const old=body.id?table.rows.find(r=>r.id===body.id):null;
     if(body.id&&!old)fail(404,'记录不存在');
     if(old&&body.version!==old.version)fail(409,'此记录已被其他人修改。你的输入已保留，请复制需要的内容后重新打开核对。');
@@ -65,6 +66,7 @@ module.exports=function(file,hooks={}){
     if(!body||!['contracts','stores'].includes(body.table)||!['record','schema','delete','batchRecord','batchDelete'].includes(body.action))fail(400,'请求格式错误');
     if(!['superadmin','admin'].includes(role))fail(403,'没有编辑权限');
     if(body.table==='contracts'&&body.action==='schema'&&['AC','AD'].includes(body.column?.id))fail(400,'此列保留自动判断规则，请在记录编辑中选择自动判断或手动填写');
+    if(body.table==='stores'&&body.action==='schema'&&Core.isStoreFeeColumn(body.column?.id))fail(400,'门店配送费、门店管理费为合同关联只读列，请到签约信息明细修改');
     if(body.action==='schema'&&role!=='superadmin')fail(403,'只有超级管理员可以修改列规则');
     if(!/^[a-zA-Z0-9_-]{8,100}$/.test(body.requestId||''))fail(400,'请求编号无效');
     return io.run(()=>{

@@ -120,9 +120,9 @@
     search.oninput=()=>{selections[key].clear();states[key].search=search.value;states[key].page=1;drawRows(key,{top:true});};bar.append(search,button('新增记录',()=>editRecord(key)),button('刷新',()=>reload(key)),button('清除筛选与排序',()=>{selections[key].clear();Object.assign(states[key],{search:'',filters:{},sort:null});search.value='';drawRows(key);}));
     bar.append(button('取消全部冻结',()=>setFrozen(key,[]),'im-freeze-reset'));
     if(role==='superadmin')bar.append(button('列设置',()=>editSchema(key)));
-    if(key==='contracts'){
-      const count=associationIssues().length,b=button('关联异常（'+count+'）',showAssociationIssues,count?'im-warning':'');
-      b.title='单独查看合同重复、多家门店及状态冲突等需要核对的记录';bar.append(b);
+    {
+      const count=associationIssues(key).length,b=button('关联异常（'+count+'）',()=>showAssociationIssues(key),count?'im-warning':'');
+      b.title=key==='stores'?'单独查看费用无法匹配、合同重复或同一合同对应多家门店的记录':'单独查看合同重复、多家门店及状态冲突等需要核对的记录';bar.append(b);
     }
     const exportButton=button('导出 Excel',()=>exportTable(key));exportButton.title='按当前搜索、筛选和排序导出全部符合条件的已保存记录，不受每页条数限制';bar.append(exportButton);
     const pageSizeLabel=document.createElement('label'),pageSizeSelect=document.createElement('select');pageSizeLabel.className='im-page-size';pageSizeLabel.append(document.createTextNode('每页显示：'));pageSizeSelect.setAttribute('aria-label',names[key]+'每页显示条数');pageSizeSelect.innerHTML=[20,50,100,200,'all'].map(size=>`<option value="${size}">${size==='all'?'全部':size+' 条'}</option>`).join('');pageSizeSelect.value=String(states[key].pageSize);pageSizeSelect.onchange=()=>{states[key].pageSize=pageSizeSelect.value==='all'?'all':Number(pageSizeSelect.value);states[key].page=1;drawRows(key,{top:true});};pageSizeLabel.append(pageSizeSelect);bar.append(pageSizeLabel);
@@ -215,21 +215,27 @@
     form.onsubmit=e=>e.preventDefault();el.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const list=[...el.querySelectorAll('input,select,textarea,button')].filter(x=>!x.disabled&&x.offsetParent!==null),first=list[0],last=list.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};document.body.append(el);el.querySelector('button').focus({preventScroll:true});return d;
   }
   function showWarnings(warnings){const d=modal('记录待核对事项',true);if(!d)return;d.body.innerHTML='<p class="im-note">原记录已保留。历史问题不会导致记录被删除。</p><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>';}
-  function associationIssues(){return data.tables.contracts.rows.filter(r=>r.contractSummary?.issues.length);}
+  function associationIssues(key='contracts'){return key==='stores'?data.tables.stores.rows.filter(r=>C.storeFeeAssociation(data,r).issues.length):data.tables.contracts.rows.filter(r=>r.contractSummary?.issues.length);}
+  function storeFeeIssueValues(rows){
+    return [['门店序号','门店名称','客户合同编号','客户姓名','同合同门店（序号 / 名称）','待处理原因'],...rows.map(row=>{
+      const s=C.storeFeeAssociation(data,row);
+      return [row.values.A,row.values.C,s.contract?.values.C||row.values.E,s.contract?.values.B||row.values.F,s.stores.map(r=>(r.values.A||'序号未填写')+' / '+(r.values.C||'门店名称待填写')).join('\n')||'未匹配',s.issues.join('\n')].map(C.text);
+    })];
+  }
   function associationIssueValues(rows){
     return [['客户序号','客户姓名','合同编号','门店明细（序号 / 名称 / 状态）','筹建项目（名称 / 状态）','匹配到的状态及依据','待处理原因'],...rows.map(row=>{
       const s=row.contractSummary;
       return [row.values.A,row.values.B,row.values.C,s.stores.map(r=>(r.sequence||'序号未填写')+' / '+r.name+' / '+r.status).join('\n')||'未匹配',s.projects.map(r=>r.name+' / '+r.status).join('\n')||'未匹配',s.candidates.map(c=>c.status+'：'+c.reasons.join('；')).join('\n')||'无有效状态',s.issues.join('\n')].map(C.text);
     })];
   }
-  function showAssociationIssues(){
-    const rows=associationIssues(),d=modal('签约信息 · 关联异常（'+rows.length+'）');if(!d)return;
+  function showAssociationIssues(key='contracts'){
+    const rows=associationIssues(key),d=modal((key==='stores'?'门店费用':'签约信息')+' · 关联异常（'+rows.length+'）');if(!d)return;
     d.el.querySelector('.im-dialog').classList.add('im-association-dialog');
-    const note=document.createElement('p');note.className='im-banner';note.textContent='这里列出全部签约记录中的关联异常，不受主表筛选影响。请核对并修改来源记录；系统不会合并门店或自动选择冲突状态。';d.body.append(note);
+    const note=document.createElement('p');note.className='im-banner';note.textContent=key==='stores'?'这里列出全部门店中的费用关联异常，不受主表筛选影响。请核对客户合同编号及门店关联；费用以签约信息明细为准。':'这里列出全部签约记录中的关联异常，不受主表筛选影响。请核对并修改来源记录；系统不会合并门店或自动选择冲突状态。';d.body.append(note);
     if(!rows.length){const p=document.createElement('p');p.textContent='暂无关联异常';d.body.append(p);return;}
-    const values=associationIssueValues(rows),wrap=document.createElement('div'),table=document.createElement('table');wrap.className='im-association-wrap';table.className='im-association-table';
+    const values=key==='stores'?storeFeeIssueValues(rows):associationIssueValues(rows),wrap=document.createElement('div'),table=document.createElement('table');wrap.className='im-association-wrap';table.className='im-association-table';
     values.forEach((values,index)=>{const tr=document.createElement('tr');for(const value of values){const cell=document.createElement(index?'td':'th');cell.textContent=value;tr.append(cell);}table.append(tr);});wrap.append(table);d.body.append(wrap);
-    d.footer.append(button('导出异常清单',()=>{try{if(typeof XLSX==='undefined')throw Error('Excel 导出组件未加载');const book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(values);sheet['!cols']=[12,18,22,40,40,50,50].map(wch=>({wch}));sheet['!autofilter']={ref:sheet['!ref']};XLSX.utils.book_append_sheet(book,sheet,'关联异常');XLSX.writeFile(book,'签约关联异常.xlsx');}catch(e){d.error.textContent='导出失败：'+message(e);}},'im-primary'));
+    d.footer.append(button('导出异常清单',()=>{try{if(typeof XLSX==='undefined')throw Error('Excel 导出组件未加载');const book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(values);sheet['!cols']=[12,18,22,40,40,50,50].map(wch=>({wch}));sheet['!autofilter']={ref:sheet['!ref']};XLSX.utils.book_append_sheet(book,sheet,'关联异常');XLSX.writeFile(book,key==='stores'?'门店费用关联异常.xlsx':'签约关联异常.xlsx');}catch(e){d.error.textContent='导出失败：'+message(e);}},'im-primary'));
   }
   function deleteRecord(key,id){
     const table=data.tables[key],row=table.rows.find(r=>r.id===id);if(!row)return;
@@ -315,10 +321,10 @@
     const d=modal((original?'编辑':'新增')+names[key]);if(!d)return;const schemaVersion=table.schemaVersion;const issues=original?C.warnings(data,key,original):[];
     if(issues.length){const warning=document.createElement('div');warning.className='im-banner';warning.textContent='这条历史记录有待核对项：'+issues.join('；')+'。未修改的历史值会保留。';d.body.append(warning);}
     const grid=document.createElement('div');grid.className='im-fields';d.body.append(grid);const inputs=new Map(),computed=[],overrides=[];
-    function updateComputed(){for(const [col,input] of computed)input.value=col.derived&&!original?'保存后自动匹配':col.type==='sequence'?(original?C.text(draft.values[col.id]):'保存后自动生成'):C.text(C.value(data,key,draft,col));}
+    function updateComputed(){for(const [col,input] of computed)input.value=col.derived&&key==='contracts'&&!original?'保存后自动匹配':col.type==='sequence'?(original?C.text(draft.values[col.id]):'保存后自动生成'):C.text(C.value(data,key,draft,col));}
     function capture(){for(const [col,read] of inputs)draft.values[col.id]=read();for(const item of overrides)item.capture();updateComputed();}
     for(const col of table.columns){
-      const field=document.createElement('label');field.className='im-field';field.innerHTML=`<span>${esc(col.label)}${col.required?' *':''}</span>`;const v=C.value(data,key,draft,col);grid.append(field);
+      const field=document.createElement('label');field.className='im-field';field.dataset.columnId=col.id;field.innerHTML=`<span>${esc(col.label)}${col.required?' *':''}</span>`;const v=C.value(data,key,draft,col);grid.append(field);
       if(col.derived&&col.manualAllowed){
         field.dataset.columnId=col.id;
         const mode=document.createElement('select'),input=document.createElement('input'),hint=document.createElement('small');

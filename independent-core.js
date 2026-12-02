@@ -3,6 +3,31 @@
   const types={text:'文本',number:'数字',date:'日期',single:'单选',multi:'多选',sequence:'自动序号',elapsed:'日期间隔（天）',contract:'引用客户合同',customer:'自动匹配客户姓名'};
   const copy=x=>JSON.parse(JSON.stringify(x));
   const text=x=>Array.isArray(x)?x.join('、'):String(x==null?'':x);
+  const storeFeeColumns=[
+    {id:'AC',label:'门店配送费',sourceColumn:'S',sourceLabel:'客户配送费'},
+    {id:'AD',label:'门店管理费',sourceColumn:'T',sourceLabel:'客户管理费'}
+  ].map(c=>({...c,type:'text',derived:true,required:false,options:[],help:'自动关联签约信息明细中的“'+c.sourceLabel+'”；请到签约信息明细修改。'}));
+  const isStoreFeeColumn=id=>storeFeeColumns.some(c=>c.id===id);
+  function addStoreFeeColumns(data){
+    const table=data.tables.stores;if(!table)return data;
+    const columns=table.columns.filter(c=>!isStoreFeeColumn(c.id)),index=columns.findIndex(c=>c.id==='T');
+    columns.splice(index<0?columns.length:index,0,...copy(storeFeeColumns));table.columns=columns;return data;
+  }
+  function storeFeeAssociation(data,row){
+    const contracts=data.tables.contracts.rows,number=text(row.values.E).trim();
+    const matches=row.contractId?contracts.filter(c=>c.id===row.contractId):number?contracts.filter(c=>text(c.values.C).trim()===number):[];
+    if(!matches.length)return {state:'unmatched',contract:null,stores:[],issues:[row.contractId?'关联的签约记录不存在，请重新核对合同':number?'合同编号未匹配到签约记录':'客户合同编号未填写，无法关联费用']};
+    const contract=matches.length===1?matches[0]:null,currentNumber=contract?text(contract.values.C).trim():number;
+    if(!currentNumber)return {state:'unmatched',contract,stores:[],issues:['关联的签约记录未填写合同编号，无法关联费用']};
+    const sameNumber=contracts.filter(c=>text(c.values.C).trim()===currentNumber),ids=new Set(sameNumber.map(c=>c.id));
+    // Replace the saved row with its draft so choosing a contract previews the
+    // same one-to-one rule, without counting the edited row twice.
+    const stores=[...data.tables.stores.rows.filter(s=>!row.id||s.id!==row.id),row].filter(s=>s.contractId?ids.has(s.contractId):text(s.values.E).trim()===currentNumber);
+    const issues=[];
+    if(sameNumber.length>1)issues.push('合同编号重复，对应 '+sameNumber.length+' 条签约记录，请先核对');
+    if(stores.length>1)issues.push('同一合同匹配到 '+stores.length+' 条门店明细，请先核对');
+    return {state:issues.length?'ambiguous':'matched',contract,stores,issues};
+  }
   const day=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(text(v)))return null;const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?+d/86400000:null;};
   function compare(x,y){
     if(/^[+-]?\d+$/.test(x)&&/^[+-]?\d+$/.test(y)){const a=BigInt(x),b=BigInt(y);return a<b?-1:a>b?1:0;}
@@ -10,6 +35,12 @@
     return x.localeCompare(y,'zh-CN',{numeric:true,sensitivity:'base'});
   }
   function value(data,key,row,col){
+    if(key==='stores'&&col.derived&&isStoreFeeColumn(col.id)){
+      const match=storeFeeAssociation(data,row);
+      if(match.state!=='matched')return match.state==='ambiguous'?'关联异常':'未匹配';
+      const v=match.contract.values[storeFeeColumns.find(c=>c.id===col.id).sourceColumn];
+      return text(v).trim()?text(v):'未填写';
+    }
     if(key==='contracts'&&col.derived){
       const manual=row.values[col.id];
       if(col.manualAllowed&&typeof manual==='string'&&manual.trim())return manual;
@@ -36,6 +67,7 @@
   }
   function warnings(data,key,row){
     const t=data.tables[key],result=key==='contracts'?[...(row.contractSummary?.issues||[])]:[];
+    if(key==='stores'&&t.columns.some(c=>c.derived&&isStoreFeeColumn(c.id)))result.push(...storeFeeAssociation(data,row).issues.map(reason=>'费用关联：'+reason));
     for(const c of t.columns){const v=value(data,key,row,c),err=fieldError(c,v);if(err)result.push(c.label+'：'+err);
       if(c.type==='elapsed'){const a=day(row.values[c.start]),b=day(row.values[c.end]);if(a!==null&&b!==null&&b<a)result.push(c.label+'：结束日期早于开始日期');}
     }
@@ -97,5 +129,5 @@
     }
     return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0}))};
   }
-  return {types,copy,text,day,value,fieldError,warnings,filterRows,monthlyContracts};
+  return {types,copy,text,day,value,fieldError,warnings,filterRows,monthlyContracts,addStoreFeeColumns,isStoreFeeColumn,storeFeeAssociation};
 });

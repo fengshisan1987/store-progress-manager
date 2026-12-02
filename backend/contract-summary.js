@@ -1,4 +1,5 @@
 'use strict';
+const Core=require('../independent-core');
 const text=v=>String(v==null?'':v).trim();
 const columns=[
  {id:'AC',label:'门店名称',type:'text',derived:true,manualAllowed:true,required:false,options:[],help:'默认按合同关联门店信息；可手动填写，保存后优先显示手动内容。选择自动判断可恢复自动结果。'},
@@ -65,6 +66,6 @@ function decorate(data,business){
  const original=contracts.columns.filter(c=>!['AC','AD'].includes(c.id));
  contracts.columns=original.flatMap(c=>c.id==='B'?[c,{...columns[0]}]:c.id==='AB'?[{...columns[1]},c]:[c]);
  data.associationRevision=business._syncMeta.revision;
- return data;
+ return Core.addStoreFeeColumns(data);
 }
 module.exports={decorate,rememberStarts};
