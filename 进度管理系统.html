@@ -2223,11 +2223,11 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 </style>
 <script src="./xlsx.min.js"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261202-monthly-multi-release"></script>
-<script src="./construction-links-ui.js?v=20261202-monthly-multi-release"></script>
+<script src="./sync-client.js?v=20261202-finance-desc-release"></script>
+<script src="./construction-links-ui.js?v=20261202-finance-desc-release"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
-<link rel="stylesheet" href="independent-ui.css?v=20261202-monthly-multi-release">
+<link rel="stylesheet" href="independent-ui.css?v=20261202-finance-desc-release">
 </head>
 <body>
 
@@ -10471,7 +10471,8 @@ function renderFinanceStoreList() {
   html += '<td colspan="2" style="padding:8px 10px;border:1px solid #e8e8e8;"></td>';
   html += '</tr>';
 
-  STORES.forEach((store, idx) => {
+  // 只倒序显示，保留原始索引，确保金额计算、展开及编辑仍指向对应门店。
+  STORES.map((store, idx) => ({ store, idx })).reverse().forEach(({ store, idx }) => {
     const status = calcStoreTotalStatus(idx);
     const statusColor = status === '已结算完成' ? '#52c41a' : (status === '已支付部分款项' ? '#fa8c16' : (status === '报价阶段' ? '#1677ff' : '#999'));
     const estAcceptanceDate = store['预估验收日期'] || '';
@@ -15503,7 +15504,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script src="independent-core.js?v=20261202-monthly-multi-release"></script>
-<script src="independent-ui.js?v=20261202-monthly-multi-release"></script>
+<script src="independent-core.js?v=20261202-finance-desc-release"></script>
+<script src="independent-ui.js?v=20261202-finance-desc-release"></script>
 </body>
 </html>
