@@ -77,13 +77,16 @@
     const data={tables:{contracts:table}};
     const modes=new Set((modeColumn.options||[]).map(v=>text(v).trim())),counts=new Map(),statuses=new Set(['在选址','在筹建','在营业','已闭店','已解约','未匹配',...(statusColumn.options||[]).map(v=>text(v).trim())]),statusCounts=new Map(),series=years.map(year=>({year,months:months.map(()=>0),total:0}));
     let invalidDate=0,outsideYears=0,allCount=0,nonChannelCount=0,allStatusCount=0;
-    const matches=mode=>selection==='all'||selection==='nonChannel'&&mode!=='渠道店'||selection==='mode:'+mode;
+    // Explicit selections use OR within each field and AND between the two fields.
+    // An empty selection matches nothing; the named defaults also include future options.
+    const selectedModes=Array.isArray(selection)?new Set(selection):null,selectedStatuses=Array.isArray(statusSelection)?new Set(statusSelection):null;
+    const matches=mode=>selectedModes?selectedModes.has(mode):selection==='all'||selection==='nonChannel'&&mode!=='渠道店'||selection==='mode:'+mode;
     for(const row of table.rows){
       const mode=text(row.values[modeColumn.id]).trim(),date=text(row.values[dateColumn.id]).trim();modes.add(mode);
       // Use the same effective value as the detail column, including manual overrides.
       const status=text(value(data,'contracts',row,statusColumn)).trim();statuses.add(status);
       if(text(row.values[occupationColumn.id]).trim()==='店长改制')continue;
-      const modeMatches=matches(mode),statusMatches=statusSelection==='all'||statusSelection==='status:'+status;
+      const modeMatches=matches(mode),statusMatches=selectedStatuses?selectedStatuses.has(status):statusSelection==='all'||statusSelection==='status:'+status;
       if(day(date)===null){if(modeMatches&&statusMatches)invalidDate++;continue;}
       const year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
       if(!years.includes(year)){if(modeMatches&&statusMatches)outsideYears++;continue;}
