@@ -103,32 +103,35 @@
     return rows;
   }
   // Count saved signing records, independently of detail-table search, sorting and paging.
-  function monthlyContracts(table,selection='nonChannel',statusSelection='all'){
+  function monthlyContracts(table,selection='nonChannel',statusSelection='all',sourceSelection='all'){
     const years=[2023,2024,2025,2026],months=Array.from({length:12},(_,i)=>i+1);
-    const dateColumn=table.columns.find(c=>c.label==='客户签约日期'),modeColumn=table.columns.find(c=>c.label==='客户签约店型模式'),occupationColumn=table.columns.find(c=>c.label==='客户职业'),statusColumn=table.columns.find(c=>c.label==='客户状态');
+    const dateColumn=table.columns.find(c=>c.label==='客户签约日期'),modeColumn=table.columns.find(c=>c.label==='客户签约店型模式'),occupationColumn=table.columns.find(c=>c.label==='客户职业'),statusColumn=table.columns.find(c=>c.label==='客户状态'),sourceColumn=table.columns.find(c=>c.label==='客户线索来源');
     if(!dateColumn||!modeColumn||!occupationColumn||!statusColumn)throw Error('缺少客户签约日期、客户签约店型模式、客户职业或客户状态字段，暂时无法统计。');
     const data={tables:{contracts:table}};
     const modes=new Set((modeColumn.options||[]).map(v=>text(v).trim())),counts=new Map(),statuses=new Set(['在选址','在筹建','在营业','已闭店','已解约','未匹配',...(statusColumn.options||[]).map(v=>text(v).trim())]),statusCounts=new Map(),series=years.map(year=>({year,months:months.map(()=>0),total:0}));
-    let invalidDate=0,outsideYears=0,allCount=0,nonChannelCount=0,allStatusCount=0;
-    // Explicit selections use OR within each field and AND between the two fields.
+    const sources=new Set((sourceColumn?.options||[]).map(v=>text(v).trim())),sourceCounts=new Map();
+    let invalidDate=0,outsideYears=0,allCount=0,nonChannelCount=0,allStatusCount=0,allSourceCount=0;
+    // Explicit selections use OR within each field and AND across all three fields.
     // An empty selection matches nothing; the named defaults also include future options.
-    const selectedModes=Array.isArray(selection)?new Set(selection):null,selectedStatuses=Array.isArray(statusSelection)?new Set(statusSelection):null;
+    const selectedModes=Array.isArray(selection)?new Set(selection):null,selectedStatuses=Array.isArray(statusSelection)?new Set(statusSelection):null,selectedSources=Array.isArray(sourceSelection)?new Set(sourceSelection):null;
     const matches=mode=>selectedModes?selectedModes.has(mode):selection==='all'||selection==='nonChannel'&&mode!=='渠道店'||selection==='mode:'+mode;
     for(const row of table.rows){
       const mode=text(row.values[modeColumn.id]).trim(),date=text(row.values[dateColumn.id]).trim();modes.add(mode);
       // Use the same effective value as the detail column, including manual overrides.
       const status=text(value(data,'contracts',row,statusColumn)).trim();statuses.add(status);
+      const source=sourceColumn?text(value(data,'contracts',row,sourceColumn)).trim():'';sources.add(source);
       if(text(row.values[occupationColumn.id]).trim()==='店长改制')continue;
-      const modeMatches=matches(mode),statusMatches=selectedStatuses?selectedStatuses.has(status):statusSelection==='all'||statusSelection==='status:'+status;
-      if(day(date)===null){if(modeMatches&&statusMatches)invalidDate++;continue;}
+      const modeMatches=matches(mode),statusMatches=selectedStatuses?selectedStatuses.has(status):statusSelection==='all'||statusSelection==='status:'+status,sourceMatches=selectedSources?selectedSources.has(source):sourceSelection==='all'||sourceSelection==='source:'+source;
+      if(day(date)===null){if(modeMatches&&statusMatches&&sourceMatches)invalidDate++;continue;}
       const year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
-      if(!years.includes(year)){if(modeMatches&&statusMatches)outsideYears++;continue;}
-      // Each option count respects the other selector, so alternative choices remain useful.
-      if(modeMatches){allStatusCount++;statusCounts.set(status,(statusCounts.get(status)||0)+1);}
-      if(statusMatches){allCount++;if(mode!=='渠道店')nonChannelCount++;counts.set(mode,(counts.get(mode)||0)+1);}
-      if(modeMatches&&statusMatches){const item=series[years.indexOf(year)];item.months[month-1]++;item.total++;}
+      if(!years.includes(year)){if(modeMatches&&statusMatches&&sourceMatches)outsideYears++;continue;}
+      // Each option count respects the other two selectors, excluding its own selection.
+      if(modeMatches&&sourceMatches){allStatusCount++;statusCounts.set(status,(statusCounts.get(status)||0)+1);}
+      if(statusMatches&&sourceMatches){allCount++;if(mode!=='渠道店')nonChannelCount++;counts.set(mode,(counts.get(mode)||0)+1);}
+      if(modeMatches&&statusMatches){allSourceCount++;sourceCounts.set(source,(sourceCounts.get(source)||0)+1);}
+      if(modeMatches&&statusMatches&&sourceMatches){const item=series[years.indexOf(year)];item.months[month-1]++;item.total++;}
     }
-    return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0}))};
+    return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,allSourceCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0})),sources:[...sources].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(source=>({source,count:sourceCounts.get(source)||0}))};
   }
   return {types,copy,text,day,value,fieldError,warnings,filterRows,monthlyContracts,addStoreFeeColumns,isStoreFeeColumn,storeFeeAssociation};
 });

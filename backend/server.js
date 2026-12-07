@@ -121,7 +121,7 @@ const permissions=require('./permissions')(__dirname,readAuthData,constructionLi
 constructionLinks.setPermissions(permissions);
 const permissionUser=req=>permissions.user(independentApi.user(req));
 function permissionRoute(fn){return (req,res)=>{try{res.setHeader('Cache-Control','no-store');res.json({success:true,...fn(req)});}catch(e){res.status(e.status||500).json({success:false,message:e.status?e.message:'权限操作失败，请稍后重试'});}};}
-app.post('/api/permissions/monthly',permissionRoute(req=>({stats:permissions.monthly(permissionUser(req),req.body.mode,req.body.status)})));
+app.post('/api/permissions/monthly',permissionRoute(req=>({stats:permissions.monthly(permissionUser(req),req.body.mode,req.body.status,req.body.source)})));
 app.get('/api/permissions/dashboard/:module',permissionRoute(req=>({stats:permissions.dashboard(permissionUser(req),req.params.module)})));
 app.get('/api/permissions',permissionRoute(req=>permissions.overview(permissionUser(req))));
 app.post('/api/permissions',permissionRoute(req=>permissions.change(permissionUser(req),req.body)));
