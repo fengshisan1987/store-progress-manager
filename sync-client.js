@@ -33,7 +33,7 @@ function syncInstall(data,render=false) {
 }
 async function syncFetch(url,options={}) {
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  try{return await fetch(url,{...options,cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
+  try{return await (window.SessionAuth?.request||fetch)(url,{...options,cache:'no-store',signal:controller.signal});}finally{clearTimeout(timer);}
 }
 async function loadStoresFromServer() {
   try {
@@ -50,7 +50,7 @@ async function loadStoresFromServer() {
 }
 async function syncSendPending() {
   const pending=_syncPending;
-  const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.getItem('independent_token')||'')},body:JSON.stringify(pending.body)});
+  const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(pending.body)});
   const result=await r.json();
   if(!r.ok||!result.success){
     if(r.status===409){_syncConflict={remote:result.data,conflicts:result.conflicts||[]};_syncPending=null;}
@@ -92,7 +92,7 @@ function saveBasicFieldsDraft(fields, expected, attempt) {
       if(attempt.body&&!SyncCore.equal(attempt.body.changes[0].after,next))throw Error('上次保存结果尚未确认，请先重试原设置');
       if(!attempt.body&&SyncCore.equal(before,next))return true;
       if(!attempt.body)attempt.body={protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes:[{kind:'setting',section:'basicFields',before,after:next}]};
-      const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.getItem('independent_token')||'')},body:JSON.stringify(attempt.body)});
+      const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(attempt.body)});
       const result=await r.json();
       if(!r.ok||!result.success){
         if(r.status===409){delete attempt.body;throw Error('其他人已修改字段配置，请先导出草稿，关闭设置并等待同步后重新核对');}
@@ -181,7 +181,7 @@ function deleteLinkedConstructionStore(storeId) {
       if(!_syncBase||_syncPending||_syncConflict||_syncFailure)throw Error('请先处理页面上尚未完成的保存');
       let body=_linkedDeletePending.get(storeId);
       if(!body){const row=_syncBase.stores.find(r=>r._syncId===storeId);if(!row)throw Error('门店已不存在，请刷新核对');body={protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes:[{kind:'remove',section:'stores',id:storeId,before:SyncCore.clone(row)}]};_linkedDeletePending.set(storeId,body);}
-      const response=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.getItem('independent_token')||'')},body:JSON.stringify(body)});
+      const response=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(body)});
       const result=await response.json();
       if(!response.ok||!result.success){if([400,401,403,404,409].includes(response.status))_linkedDeletePending.delete(storeId);throw Error(result.message||'删除结果待确认，请重试');}
       if(result.data?._sync?.protocol!==2)throw Error('服务器未确认删除，请重试');

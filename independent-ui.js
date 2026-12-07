@@ -100,8 +100,7 @@
   function message(e){return e.message||'操作失败，请稍后重试';}
   function requestId(){return typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');}
   async function api(body){
-    const token=sessionStorage.getItem('independent_token')||'';
-    const response=await fetch('/jd-api/independent',{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})});
+    const response=await (window.SessionAuth?.request||fetch)('/jd-api/independent',{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},...(body?{body:JSON.stringify(body)}:{})});
     const result=await response.json();if(!response.ok){const e=Error(result.message||'请求失败');e.status=response.status;throw e;}return result;
   }
   function button(label,fn,cls=''){const b=document.createElement('button');b.type='button';b.className='im-btn '+cls;b.textContent=label;b.onclick=fn;return b;}
@@ -396,6 +395,8 @@
   }
   function rememberTab(tab){writePreference('independent_last_tab',['contract','storeinfo'].includes(tab)?tab:null);}
   window.IndependentUI={
+    hasUnsavedChanges:()=>!!(dialog?.dirty||dialog?.saving),
+    resume:()=>{if(dialog)return;if(currentKey)reload(currentKey);else window.IndependentUI.restoreTab();},
     openContractDashboard:()=>{currentKey='contracts';if(data)renderMonthly();else if(monthlyPanel())monthlyPanel().innerHTML='<div class="im-summary" role="status">正在加载月度签约数据…</div>';reload('contracts');},
     revealGeneratedStore:id=>{if(typeof id==='string')writePreference('independent_new_store',id);},
     open:key=>{const wasCurrent=currentKey===key;currentKey=key;if(data)render(key,wasCurrent);reload(key);},
@@ -408,5 +409,5 @@
   window.addEventListener('resize',()=>{if(monthlyVisible())monthlyChart?.resize();});
   window.addEventListener('scroll',()=>{if(!dialog)captureVisible();},{passive:true});
   window.addEventListener('pagehide',captureVisible);
-  setInterval(async()=>{if(dialog||loading||!data||!sessionStorage.getItem('independent_token'))return;const key=Object.keys(panels).find(active);if(!key)return;const stamp=generation;try{const r=await api();if(stamp===generation&&(r.data.revision!==data.revision||r.data.associationRevision!==data.associationRevision)){data=r.data;role=r.role;render(key);}}catch(e){if(e.status===401||e.status===403){window.IndependentUI.reset();reload(key);}}},15000);
+  setInterval(async()=>{if(dialog||loading||!data||!(window.SessionAuth?window.SessionAuth.isAuthenticated():sessionStorage.getItem('independent_token')))return;const key=Object.keys(panels).find(active);if(!key)return;const stamp=generation;try{const r=await api();if(stamp===generation&&(r.data.revision!==data.revision||r.data.associationRevision!==data.associationRevision)){data=r.data;role=r.role;render(key);}}catch(e){if(e.status===401||e.status===403){if(e.status===401)window.SessionAuth?.requireLogin();else reload(key);}}},15000);
 })();

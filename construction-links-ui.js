@@ -5,7 +5,7 @@
  function button(text,fn){const node=el('button',text);node.type='button';node.className='cl-button';node.onclick=fn;return node;}
  async function api(route,body){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
-  try{const response=await fetch('/jd-api/construction-links'+route,{method:body?'POST':'GET',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.getItem('independent_token')||'')},...(body?{body:JSON.stringify(body)}:{})});
+  try{const response=await (window.SessionAuth?.request||fetch)('/jd-api/construction-links'+route,{method:body?'POST':'GET',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},...(body?{body:JSON.stringify(body)}:{})});
    const result=await response.json();if(!response.ok||!result.success){const error=Error(result.message||'合同关联请求失败');error.status=response.status;throw error;}return result;
   }finally{clearTimeout(timeout);}
  }

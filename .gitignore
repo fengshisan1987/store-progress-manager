@@ -14,3 +14,4 @@ node_modules/
 /backend/independent-data.json*
 /backend/auth.json
 /backend/banner.json
+/backend/auth-sessions.json*

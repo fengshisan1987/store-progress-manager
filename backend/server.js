@@ -128,14 +128,20 @@ app.post('/api/auth/login', (req, res) => {
     const account = authData.accounts.find(a => a.username === username && a.password === password);
     
     if (account) {
+      try {
+        const independentToken=independentApi.issue(account);
+        independentApi.setCookie(req,res,independentToken);
+        const session=independentApi.resolve({headers:{authorization:'Bearer '+independentToken}});
         res.json({ 
             success: true, 
-            independentToken: independentApi.issue(account),
+            independentToken,
+            expiresAt: session.expiresAt,
             user: {
                 username: account.username,
                 role: account.role
             }
         });
+      } catch(e) { res.status(503).json({success:false,message:'登录服务暂时不可用，请稍后重试'}); }
     } else {
         res.status(401).json({ success: false, message: '用户名或密码错误' });
     }
@@ -284,7 +290,7 @@ app.post('/api/banner', (req, res) => {
 // 静态文件服务
 app.get('/', (req,res) => res.redirect('/jd/'));
 app.get('/jd/', (req,res) => res.sendFile(path.join(__dirname, '../进度管理系统.html')));
-for (const name of ['xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
+for (const name of ['auth-client.js','xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
  app.get('/jd/'+name, (req,res) => res.sendFile(path.join(__dirname,'..',name)));
 }
 

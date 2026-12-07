@@ -1,14 +1,18 @@
 'use strict';
-const crypto=require('crypto'),path=require('path');
+const path=require('path');
 module.exports=function(app,readAuthData,services={}){
-  const store=services.independent||require('./independent-store')(path.join(__dirname,'independent-data.json')),sessions=new Map();
-  const issue=account=>{const token=crypto.randomBytes(32).toString('hex');for(const [key,s] of sessions)if(s.expires<Date.now())sessions.delete(key);sessions.set(token,{username:account.username,passwordHash:crypto.createHash('sha256').update(account.password).digest('hex'),expires:Date.now()+12*3600000});return token;};
-  function user(req){
-    const token=(req.headers.authorization||'').replace(/^Bearer /,''),session=sessions.get(token);
-    const account=session&&readAuthData().accounts.find(a=>a.username===session.username);
-    if(!account||session.expires<Date.now()||session.passwordHash!==crypto.createHash('sha256').update(account.password).digest('hex'))return null;
-    return account;
-  }
+  const store=services.independent||require('./independent-store')(path.join(__dirname,'independent-data.json'));
+  const sessions=require('./auth-session')(path.join(__dirname,'auth-sessions.json'),readAuthData);
+  const {issue,user}=sessions;
+  app.get('/api/auth/session',(req,res)=>{
+    res.setHeader('Cache-Control','no-store');const session=sessions.resolve(req);
+    if(!session)return res.status(401).json({success:false,message:'登录已过期，请重新登录'});
+    res.json({success:true,...session});
+  });
+  app.post('/api/auth/logout',(req,res)=>{
+    try{sessions.logout(req,res);res.json({success:true});}
+    catch(e){res.status(503).json({success:false,message:'退出登录失败，请重试'});}
+  });
   app.use('/api/independent',(req,res,next)=>{
     res.setHeader('Cache-Control','no-store');const account=user(req);
     if(!account)return res.status(401).json({message:'请重新登录后进入明细页面'});
@@ -30,5 +34,5 @@ module.exports=function(app,readAuthData,services={}){
     app.get('/api/construction-links/stores/:id',respond(req=>services.current(req.params.id,req.linkUser)));
     app.post('/api/construction-links/save',respond(req=>services.save(req.body,req.linkUser)));
   }
-  return {issue,user};
+  return {...sessions,issue,user};
 };

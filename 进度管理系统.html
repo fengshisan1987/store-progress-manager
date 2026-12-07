@@ -2222,9 +2222,10 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 .signing-date-tag{flex-basis:100%;box-sizing:border-box;margin-top:3px;padding:4px 6px;border-radius:4px;background:#f0f5ff;color:#365486;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 <script src="./xlsx.min.js"></script>
+<script src="./auth-client.js?v=20261207-unified-login"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261202-finance-desc-release"></script>
-<script src="./construction-links-ui.js?v=20261202-finance-desc-release"></script>
+<script src="./sync-client.js?v=20261207-unified-login"></script>
+<script src="./construction-links-ui.js?v=20261207-unified-login"></script>
 <script src="./material-plan.js?v=20261020-material"></script>
 <script src="./echarts.min.js"></script>
 <link rel="stylesheet" href="independent-ui.css?v=20261202-finance-desc-release">
@@ -2232,7 +2233,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <body>
 
 <!-- 主内容区 -->
-<div class="main-content" id="mainContent">
+<div class="main-content" id="mainContent" style="display:none;">
 
 <!-- 导航 -->
 <div class="navbar">
@@ -3331,10 +3332,7 @@ let STORES = JSON.parse(JSON.stringify(DEFAULT_STORES));
 let dataLoaded = false;
 
 // Load the versioned data before initializing the page.
-let dataLoadPromise = loadStoresFromServer().then(() => {
-  if (typeof renderOverview === 'function') renderOverview();
-  if (typeof renderDetail === 'function') renderDetail();
-});
+let dataLoadPromise = null;
 
 // ── 进度计算 ──────────────────────────────────────────────────────────────────
 function calcProgress(store) {
@@ -8162,7 +8160,8 @@ function closeAllDropdowns() {
 
 // ── 初始化页面内容（登录后调用）────────────────────────────────────────────────
 async function initPageContent() {
-  // 等待数据从服务器加载完成
+  // 登录经服务器确认后，才开始加载页面。重新登录不覆盖尚未保存的草稿。
+  if (!dataLoadPromise) dataLoadPromise = loadStoresFromServer();
   await dataLoadPromise;
   
   // 初始化默认字段
@@ -8196,8 +8195,8 @@ let currentBannerData = { text: '', bold: true, fontSize: '16px', enabled: false
 // 加载 Banner 内容
 async function loadBanner() {
   try {
-    const res = await fetch(`${API_BASE}/banner`, {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` }
+    const res = await window.SessionAuth.request(`${API_BASE}/banner`, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
     });
     if (!res.ok) return;
     const result = await res.json();
@@ -8328,11 +8327,11 @@ async function saveBannerData() {
   currentBannerData = { text, enabled };
   
   try {
-    const res = await fetch(`${API_BASE}/banner`, {
+    const res = await window.SessionAuth.request(`${API_BASE}/banner`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`
+        'X-Requested-With': 'XMLHttpRequest'
       },
       body: JSON.stringify(currentBannerData)
     });
@@ -8405,23 +8404,9 @@ function canViewContract() {
 
 // ── 初始化 ────────────────────────────────────────────────────────────────────
 async function init() {
-  // 先初始化账号系统
-  initAuthSystem();
-  
-  // 检查登录状态，未登录则只显示登录界面
-  const currentUser = localStorage.getItem('auth_current_user');
-  if (!currentUser) {
-    showLoginModal();
-    // 隐藏主内容区
-    document.getElementById('mainContent').style.display = 'none';
-    return;
-  }
-  
-  // 已登录，隐藏登录界面并加载页面内容
+  if (!await window.SessionAuth.restore()) return;
   hideLoginModal();
-  // 显示主内容区
-  document.getElementById('mainContent').style.display = 'block';
-  
+
   // 初始化页面内容（等待数据加载完成）
   await initPageContent();
   window.IndependentUI?.restoreTab();
@@ -8469,20 +8454,20 @@ const SUPER_ADMIN = {
 };
 
 // 初始化账号系统
-function initAuthSystem() {
-  // 检查登录状态
-  const currentUser = localStorage.getItem('auth_current_user');
-  if (!currentUser) {
-    showLoginModal();
-  } else {
-    hideLoginModal();
-  }
+async function initAuthSystem() {
+  return window.SessionAuth.restore();
+}
+
+async function resumeAuthenticatedPage() {
+  hideLoginModal();
+  await initPageContent();
+  window.IndependentUI?.resume();
 }
 
 // 检查后端服务是否可用
 async function checkBackendHealth() {
   try {
-    const response = await fetch(`${API_BASE}/health`, {
+    const response = await window.SessionAuth.request(`${API_BASE}/health`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' }
     });
@@ -8646,53 +8631,28 @@ async function handleLogin() {
   }
   
   try {
-    const response = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
-    });
-    
-    const result = await response.json();
-    
-    if (result.success) {
-      // 登录成功
-      window.IndependentUI?.reset();
-      if(result.independentToken) sessionStorage.setItem('independent_token',result.independentToken);
-      localStorage.setItem('auth_current_user', JSON.stringify({
-        username: result.user.username,
-        role: result.user.role,
-        loginTime: new Date().toISOString()
-      }));
-      errorDiv.style.display = 'none';
-      hideLoginModal();
-      // 登录成功后重新初始化页面内容
-      initPageContent();
-      // 刷新安全设置面板
-      if (document.getElementById('securitySettingsPanel').classList.contains('open')) {
-        renderSecuritySettings();
-      }
-    } else {
-      errorDiv.textContent = result.message || '账号或密码错误';
-      errorDiv.style.display = 'block';
-    }
+    const result = await window.SessionAuth.login(username, password);
+    if (result.changed) window.IndependentUI?.reset();
+    errorDiv.style.display = 'none';
+    document.getElementById('loginPassword').value = '';
+    await resumeAuthenticatedPage();
+    if (document.getElementById('securitySettingsPanel').classList.contains('open')) renderSecuritySettings();
   } catch (error) {
-    console.error('登录请求失败:', error);
-    errorDiv.textContent = '登录服务暂时不可用，请稍后重试';
+    errorDiv.textContent = error.message || '登录服务暂时不可用，请稍后重试';
     errorDiv.style.display = 'block';
   }
 }
 
-// 退出登录
-function logout() {
-  window.IndependentUI?.reset();
-  localStorage.removeItem('auth_current_user');
-  closeSecuritySettings();
-  stopSyncPolling(); // 停止数据同步轮询
-  showLoginModal();
-  // 清空登录表单
-  document.getElementById('loginUsername').value = '';
-  document.getElementById('loginPassword').value = '';
-  document.getElementById('loginError').style.display = 'none';
+// 退出登录同时注销服务器会话，避免刷新后恢复已退出的登录。
+async function logout() {
+  if (window.SessionAuth.hasDraft() && !confirm('本页有尚未保存的内容。确定退出登录吗？')) return;
+  try {
+    await window.SessionAuth.logout();
+    window.IndependentUI?.reset();
+    closeSecuritySettings();
+    document.getElementById('loginUsername').value = '';
+    document.getElementById('loginPassword').value = '';
+  } catch (e) { alert(e.message); }
 }
 
 // 打开安全设置面板
@@ -14290,7 +14250,7 @@ async function authorizeNewAccount() {
   }
   
   try {
-    const response = await fetch(`${API_BASE}/auth/accounts`, {
+    const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password, role })
@@ -14321,7 +14281,7 @@ async function renderAuthorizedAccountsList() {
   if (!container) return;
   
   try {
-    const response = await fetch(`${API_BASE}/auth/accounts`);
+    const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts`);
     const result = await response.json();
     
     if (!result.success) {
@@ -14399,7 +14359,7 @@ async function changePassword() {
   const currentUser = JSON.parse(localStorage.getItem('auth_current_user') || '{}');
   
   try {
-    const response = await fetch(`${API_BASE}/auth/accounts/${encodeURIComponent(currentUser.username)}/password`, {
+    const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts/${encodeURIComponent(currentUser.username)}/password`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newPassword })
@@ -14471,7 +14431,7 @@ async function changeAccountRole(username, currentRole) {
     }
     
     try {
-      const response = await fetch(`${API_BASE}/auth/accounts/${encodeURIComponent(username)}/role`, {
+      const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts/${encodeURIComponent(username)}/role`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: newRole })
@@ -14506,7 +14466,7 @@ async function deleteAccount(username) {
   }
   
   try {
-    const response = await fetch(`${API_BASE}/auth/accounts/${encodeURIComponent(username)}`, {
+    const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts/${encodeURIComponent(username)}`, {
       method: 'DELETE'
     });
     
@@ -15247,7 +15207,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </div><!-- 主内容区结束 -->
 
 <!-- 登录界面 -->
-<div id="loginModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);z-index:10000;align-items:center;justify-content:center;">
+<div id="loginModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);z-index:2147483647;align-items:center;justify-content:center;">
   <div style="width:400px;padding:40px;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
     <div style="text-align:center;margin-bottom:32px;">
       <div style="width:80px;height:80px;background:linear-gradient(135deg,#1677ff 0%,#0958d9 100%);border-radius:50%;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;">
@@ -15505,6 +15465,6 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 
 <script src="independent-core.js?v=20261202-store-fees-release"></script>
-<script src="independent-ui.js?v=20261202-store-fees-release"></script>
+<script src="independent-ui.js?v=20261207-unified-login"></script>
 </body>
 </html>
