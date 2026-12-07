@@ -47,6 +47,7 @@
  function mount(store){
   const root=document.getElementById('seContractLink');if(!root)return;
   generation++;clearTimeout(timer);
+  if(window.PermissionUI&&!PermissionUI.can('construction','link')){state=null;root.textContent='当前账号未开通合同关联修改权限，原关联会保留。';return;}
   const s=state={root,original:JSON.parse(JSON.stringify(store)),storeId:store._syncId||syncUUID(),contract:null,rows:[],target:null,pending:null,loading:false,currentRow:null,searchSerial:0,selectionSerial:0};
   root.innerHTML=`<style>
     #seContractLink{padding:12px;border:1px solid #b7d7ff;border-radius:8px;background:#f7fbff;}

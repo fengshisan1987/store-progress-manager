@@ -54,7 +54,7 @@ function closeMaterialPlan(force=false){
   const focus=materialEditor?.focus;materialEditor=null;focus?.focus?.();
 }
 function openMaterialPlan(storeIdx){
-  if(!['superadmin','admin','engineer'].includes(checkRole()))return;
+  if(!PermissionUI.field('construction',MATERIAL_START_NODE,true)||!PermissionUI.field('construction',MATERIAL_PLAN_FIELD,true))return;
   if(materialEditor)return;
   const store=STORES[storeIdx];if(!store)return;
   const overlay=document.createElement('div');overlay.id='materialPlanDialog';

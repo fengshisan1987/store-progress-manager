@@ -35,6 +35,7 @@
     return x.localeCompare(y,'zh-CN',{numeric:true,sensitivity:'base'});
   }
   function value(data,key,row,col){
+    if(row.displayValues&&Object.prototype.hasOwnProperty.call(row.displayValues,col.id)&&(col.derived&&!col.manualAllowed||['elapsed','customer'].includes(col.type)||key==='stores'&&row.constructionId&&['E','F'].includes(col.id)))return row.displayValues[col.id];
     if(key==='stores'&&col.derived&&isStoreFeeColumn(col.id)){
       const match=storeFeeAssociation(data,row);
       if(match.state!=='matched')return match.state==='ambiguous'?'关联异常':'未匹配';

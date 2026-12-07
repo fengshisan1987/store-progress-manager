@@ -2222,11 +2222,14 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 .signing-date-tag{flex-basis:100%;box-sizing:border-box;margin-top:3px;padding:4px 6px;border-radius:4px;background:#f0f5ff;color:#365486;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 <script src="./xlsx.min.js"></script>
-<script src="./auth-client.js?v=20261207-unified-login"></script>
+<link rel="stylesheet" href="permissions-ui.css?v=20261207-permissions">
+<script src="permissions-core.js?v=20261207-permissions"></script>
+<script src="permissions-ui.js?v=20261207-permissions"></script>
+<script src="./auth-client.js?v=20261207-permissions"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261207-unified-login"></script>
-<script src="./construction-links-ui.js?v=20261207-unified-login"></script>
-<script src="./material-plan.js?v=20261020-material"></script>
+<script src="./sync-client.js?v=20261207-permissions"></script>
+<script src="./construction-links-ui.js?v=20261207-permissions"></script>
+<script src="./material-plan.js?v=20261207-permissions"></script>
 <script src="./echarts.min.js"></script>
 <link rel="stylesheet" href="independent-ui.css?v=20261202-finance-desc-release">
 </head>
@@ -4367,9 +4370,9 @@ function render() {
     
     // 根据角色控制编辑权限
     const role = checkRole();
-    const canEdit = role === 'superadmin' || role === 'admin' || role === 'engineer';
-    const canManageStore = role === 'superadmin' || role === 'admin';
-    const canEditStore = role === 'superadmin' || role === 'admin' || role === 'engineer';
+    const canEdit = PermissionUI.can('construction','edit');
+    const canManageStore = PermissionUI.can('construction','delete');
+    const canEditStore = PermissionUI.can('construction','edit');
     
     // 编辑按钮：超管、管理员、工程管理员可见
     // 删除按钮：仅超管和管理员可见
@@ -4607,6 +4610,7 @@ async function confirmStopWorkDialog() {
 
 // ── 确认日期选择 ───────────────────────────────────────────────────────────────
 async function confirmDatePicker() {
+  if(!PermissionUI.field('construction',_datePickerStep,true))return;
   if (_datePickerStoreIdx !== null && _datePickerStep && _datePickerSelectedDate) {
     // 使用本地时间格式化，避免时区问题
     const year = _datePickerSelectedDate.getFullYear();
@@ -4771,7 +4775,7 @@ async function toggleNode(storeIdx, step, event) {
   
   // 权限检查：超管、管理员、工程管理员可以编辑节点日期
   const role = checkRole();
-  if (role !== 'superadmin' && role !== 'admin' && role !== 'engineer') {
+  if (!PermissionUI.field('construction',step,true)) {
     return;
   }
   
@@ -4884,6 +4888,7 @@ async function toggleNode(storeIdx, step, event) {
 
 // ── 更新所有门店的状态（根据当前进度）───────────────────────────────────────────
 function updateAllStoresStatus() {
+  if(PermissionUI.current()?.role!=='superadmin')return;
   STORES.forEach((store, idx) => {
     const prog = calcProgress(store);
     const currentStatus = store['门店状态'];
@@ -4916,6 +4921,7 @@ function updateAllStoresStatus() {
 
 // ── 检查门店是否全部完成，如果是则标记为已完成并隐藏 ─────────────────────────────
 function checkAndCompleteStore(storeIdx) {
+  if(PermissionUI.current()?.role!=='superadmin')return;
   const store = STORES[storeIdx];
   const prog = calcProgress(store);
   const currentStatus = store['门店状态'];
@@ -5112,7 +5118,7 @@ let _editingPhases = null;
 function openNodeEditor() {
   // 权限检查：超管、管理员、工程管理员可以编辑节点
   const role = checkRole();
-  if (role !== 'superadmin' && role !== 'admin' && role !== 'engineer') {
+  if (!PermissionUI.can('settings','nodes')) {
     alert('您没有权限编辑节点');
     return;
   }
@@ -5293,8 +5299,8 @@ function exportNodeConfig() {
 async function saveStoreField(storeIdx, fieldName, value) {
   // 权限检查：超管、管理员、工程管理员可以保存字段
   const role = checkRole();
-  if (role !== 'superadmin' && role !== 'admin' && role !== 'engineer') {
-    alert('您没有权限编辑');
+  if (!PermissionUI.field('construction',fieldName,true)) {
+    alert('您没有权限编辑此字段');
     return;
   }
   
@@ -5580,8 +5586,8 @@ function saveStoreGroups() {
 // ── 数据导入导出 ────────────────────────────────────────────────────────────────
 function openImportModal() {
   // 权限检查：只有超管可以导入数据
-  if (!isSuperAdmin()) {
-    alert('只有超级管理员可以导入数据');
+  if (!['construction','finance','suppliers','maintenance'].some(m=>PermissionUI.can(m,'import'))) {
+    alert('当前账号无导入权限');
     return;
   }
   
@@ -7036,8 +7042,8 @@ let _editingGroups = []; // 当前编辑的分组列表
 
 function openStoreEditor(storeIdx = null) {
   // 权限检查：访客不能打开门店编辑器
-  if (isVisitor()) {
-    alert('访客账号无编辑权限');
+  if (!PermissionUI.can('construction',storeIdx===null?'create':'edit')) {
+    alert('当前账号无此编辑权限');
     return;
   }
   
@@ -7269,7 +7275,7 @@ let _basicFieldsSaveAttempt = {};
 let _basicFieldsMessage = '';
 
 function openBasicFieldSettings() {
-  if (!isSuperAdmin()) { alert('只有超级管理员可以设置基本信息'); return; }
+  if (!PermissionUI.guard('settings','basicFields')) return;
   if (_basicFieldsSaving) return;
   _editingBasicFieldsBase = JSON.parse(JSON.stringify(BASIC_FIELDS));
   _editingBasicFields = sortedBasicFields().filter(f=>basicFieldKey(f)!=='合同编号').map(f=>({...f, key:basicFieldKey(f)}));
@@ -7289,7 +7295,7 @@ function closeBasicFieldSettings() {
   _basicFieldsSaveAttempt = {};
 }
 function canEditBasicFieldSettings() {
-  return isSuperAdmin() && !_basicFieldsSaving && !_basicFieldsSaveAttempt.body;
+  return PermissionUI.can('settings','basicFields') && !_basicFieldsSaving && !_basicFieldsSaveAttempt.body;
 }
 function renderBasicFieldSettings() {
   const container=document.getElementById('basicFieldSettingsBd');
@@ -7401,7 +7407,7 @@ function moveBasicFieldSetting(index,direction) {
   renderBasicFieldSettings();
 }
 async function saveBasicFieldSettings() {
-  if (!isSuperAdmin() || _basicFieldsSaving) return;
+  if (!PermissionUI.can('settings','basicFields') || _basicFieldsSaving) return;
   try {
     const fields=_editingBasicFields.map((f,i)=>({...f,key:basicFieldKey(f),sort:i+1}));
     validateBasicFieldSettings(fields);
@@ -7466,8 +7472,10 @@ async function saveStore() {
   const regionSelect = regionSelectEl.value;
   const regionNew = regionNewEl ? regionNewEl.value.trim() : '';
   const region = regionSelect === '__new__' ? regionNew : regionSelect;
-  const needsLink = _editingStoreIdx === null || !!STORES[_editingStoreIdx]._contractLink || ConstructionLinksUI.hasSelection();
-  if (!name || (!needsLink && !person) || !region) {
+  const originalStore=_editingStoreIdx===null?null:STORES[_editingStoreIdx];
+  const alreadyLinked=!!(originalStore?._contractLink||originalStore?._permissionLinked);
+  const needsLink = PermissionUI.can('construction','link')&&(_editingStoreIdx === null || alreadyLinked || ConstructionLinksUI.hasSelection());
+  if ((!name&&(!originalStore||PermissionUI.level('construction','门店')>=2)) || (!needsLink&&!alreadyLinked&&!person&&(!originalStore||PermissionUI.level('construction','姓名')>=2)) || (!region&&(!originalStore||PermissionUI.level('construction','区域')>=2))) {
     alert(needsLink?'请填写门店名称和区域，负责人会根据所选合同自动带入':'请填写完整信息（门店名称、负责人、区域）');
     return false;
   }
@@ -7479,7 +7487,7 @@ async function saveStore() {
     status = '已弃店';
   } else {
     // 根据当前进度计算门店状态
-    status = calculateStoreStatus(_editingStoreIdx);
+    status = originalStore?.['门店状态']&&originalStore['门店状态']!=='已弃店'?originalStore['门店状态']:calculateStoreStatus(_editingStoreIdx);
   }
   
   const basicFieldValues = {};
@@ -7493,6 +7501,9 @@ async function saveStore() {
     ...basicFieldValues
   };
   
+  if(_editingStoreIdx!==null)for(const k of Object.keys(storeData))if(PermissionUI.level('construction',k)<2)storeData[k]=STORES[_editingStoreIdx][k];
+  if(alreadyLinked&&!needsLink)for(const k of ['合同编号','姓名','签约日期'])delete storeData[k];
+  for(const k of Object.keys(storeData))if(storeData[k]===undefined)delete storeData[k];
   if (needsLink) {
     const result = await ConstructionLinksUI.save(storeData);
     _editingStoreIdx = STORES.findIndex(row=>row._syncId===result.storeId);
@@ -7627,8 +7638,8 @@ function initRegionButtons() {
 
 async function deleteStore(storeIdx) {
   // 权限检查：访客不能删除门店
-  if (isVisitor()) {
-    alert('访客账号无删除权限');
+  if (!PermissionUI.can('construction','delete')) {
+    alert('当前账号无删除权限');
     return;
   }
   
@@ -8372,35 +8383,17 @@ function isVisitor() {
   return checkRole() === 'guest' || checkRole() === 'visitor';
 }
 
-function canEditFinance() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'engineer';
-}
+function canEditFinance() { return PermissionUI.can('finance','edit'); }
 
-function canViewFinance() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'admin' || role === 'engineer' || role === 'finance_guest';
-}
+function canViewFinance() { return PermissionUI.can('finance','view'); }
 
-function canEditMaintenance() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'engineer';
-}
+function canEditMaintenance() { return PermissionUI.can('maintenance','edit'); }
 
-function canViewMaintenance() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'engineer' || role === 'finance_guest';
-}
+function canViewMaintenance() { return PermissionUI.can('maintenance','view'); }
 
-function canEditContract() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'admin';
-}
+function canEditContract() { return PermissionUI.can('contracts','edit'); }
 
-function canViewContract() {
-  const role = checkRole();
-  return role === 'superadmin' || role === 'admin';
-}
+function canViewContract() { return PermissionUI.can('contracts','view'); }
 
 // ── 初始化 ────────────────────────────────────────────────────────────────────
 async function init() {
@@ -8508,16 +8501,18 @@ function renderModuleActions(role) {
   const construction = document.getElementById('construction-module-actions');
   const finance = document.getElementById('finance-module-actions');
   let actions = '';
-  if (['superadmin', 'admin', 'engineer'].includes(role)) {
+  if (PermissionUI.can('construction','create')) {
     actions += '<button type="button" class="business-action-btn business-action-btn-primary" onclick="openStoreEditor()">＋ 添加门店</button>';
   }
-  actions += '<button type="button" class="business-action-btn" onclick="openDashboardPanel()" title="选择组件，查看自定义数据看板">数据看板</button>';
-  if (role === 'superadmin') {
+  if(PermissionUI.can('construction','dashboard')) actions += '<button type="button" class="business-action-btn" onclick="openDashboardPanel()" title="选择组件，查看自定义数据看板">数据看板</button>';
+  if (PermissionUI.can('settings','nodes')) {
     actions += '<button type="button" class="business-action-btn" onclick="openNodeEditor()">编辑节点</button>';
+  }
+  if (PermissionUI.can('settings','basicFields')) {
     actions += '<button type="button" class="business-action-btn" onclick="openBasicFieldSettings()">基本信息设置</button>';
   }
   if (construction && construction.innerHTML !== actions) construction.innerHTML = actions;
-  const supplierAction = role === 'superadmin'
+  const supplierAction = PermissionUI.can('suppliers','edit')
     ? '<button type="button" class="business-action-btn" onclick="openSupplierManager()" title="管理供应商分类及名称">供应商设置</button>' : '';
   if (finance && finance.innerHTML !== supplierAction) finance.innerHTML = supplierAction;
 }
@@ -8532,7 +8527,7 @@ function renderSettingsCards() {
   let html = '';
 
   // 超级管理员设置
-  if (role === 'superadmin') {
+  if (['construction','finance','suppliers','maintenance'].some(m=>PermissionUI.can(m,'import'))) {
     html += `
       <div class="settings-card" onclick="openImportModal()">
         <div class="settings-card-icon">📥</div>
@@ -8543,7 +8538,7 @@ function renderSettingsCards() {
   }
 
   // 超管、管理员、工程管理员共有导出权限（但导出内容不同）
-  if (role === 'superadmin' || role === 'admin' || role === 'engineer') {
+  if (['construction','finance','suppliers','maintenance'].some(m=>PermissionUI.can(m,'export'))) {
     html += `
       <div class="settings-card" onclick="exportData()">
         <div class="settings-card-icon">📤</div>
@@ -8581,6 +8576,9 @@ function updateUserRoleDisplay() {
         break;
       case 'engineer':
         roleText = '工程管理员';
+        break;
+      case 'custom':
+        roleText = '自定义账号';
         break;
       case 'finance_guest':
         roleText = '工程访客';
@@ -8742,7 +8740,7 @@ function renderSupplierList() {
 
   // 构建colgroup
   let colGroup = '<colgroup>';
-  SUPPLIER_TABLE_COLS.forEach(col => {
+  SUPPLIER_TABLE_COLS.filter(c=>PermissionUI.level('suppliers',c.key)>0).forEach(col => {
     colGroup += `<col style="width:${col.width}px;">`;
   });
   colGroup += '<col style="width:100px;"></colgroup>';
@@ -8756,7 +8754,7 @@ function renderSupplierList() {
   html += '<div style="overflow-x:auto;border:1px solid #e8e8e8;border-radius:8px;">';
   html += `<table style="width:100%;border-collapse:collapse;font-size:13px;min-width:1200px;table-layout:fixed;">${colGroup}`;
   html += '<thead><tr style="background:#f5f5f5;">';
-  SUPPLIER_TABLE_COLS.forEach((col, i) => {
+  SUPPLIER_TABLE_COLS.filter(c=>PermissionUI.level('suppliers',c.key)>0).forEach((col, i) => {
     const sticky = col.fixed ? 'position:sticky;left:0;background:#f5f5f5;z-index:1;' : '';
     html += `<th style="padding:10px 8px;border:1px solid #e8e8e8;text-align:left;font-weight:600;color:#333;font-size:12px;white-space:nowrap;${sticky}">${col.title}</th>`;
   });
@@ -8770,7 +8768,7 @@ function renderSupplierList() {
     SUPPLIERS.forEach((s, idx) => {
       const bg = idx % 2 === 0 ? '#fff' : '#fafafa';
       html += `<tr style="background:${bg};">`;
-      SUPPLIER_TABLE_COLS.forEach((col, ci) => {
+      SUPPLIER_TABLE_COLS.filter(c=>PermissionUI.level('suppliers',c.key)>0).forEach((col, ci) => {
         let val = s[col.key] || '';
         if (col.key === 'categories' && Array.isArray(val)) {
           val = val.join('、') || '-';
@@ -8935,9 +8933,9 @@ async function saveSupplierModal(idx) {
   };
 
   if (idx >= 0) {
-    SUPPLIERS[idx] = { ...newSupplier, _syncId: SUPPLIERS[idx]._syncId };
+    SUPPLIERS[idx] = { ...SUPPLIERS[idx], ...Object.fromEntries(Object.entries(newSupplier).filter(([k])=>PermissionUI.level('suppliers',k)>=2)), _syncId: SUPPLIERS[idx]._syncId };
   } else {
-    SUPPLIERS.push(newSupplier);
+    SUPPLIERS.push(Object.fromEntries(Object.entries(newSupplier).filter(([k])=>PermissionUI.level('suppliers',k)>=2)));
     document.querySelector('[onclick^="saveSupplierModal("]')?.setAttribute('onclick', 'saveSupplierModal('+(SUPPLIERS.length-1)+')');
   }
 
@@ -9078,7 +9076,7 @@ function renderMaintenanceList() {
 
   // 构建colgroup
   let colGroup = '<colgroup>';
-  MAINTENANCE_TABLE_COLS.forEach(col => {
+  MAINTENANCE_TABLE_COLS.filter(c=>PermissionUI.level('maintenance',c.key)>0).forEach(col => {
     colGroup += `<col style="width:${col.width}px;">`;
   });
   colGroup += '<col style="width:120px;"></colgroup>';
@@ -9103,7 +9101,7 @@ function renderMaintenanceList() {
   html += '<div style="overflow-x:auto;border:1px solid #e8e8e8;border-radius:8px;">';
   html += `<table style="width:100%;border-collapse:collapse;font-size:13px;min-width:1300px;table-layout:fixed;">${colGroup}`;
   html += '<thead><tr style="background:#f5f5f5;">';
-  MAINTENANCE_TABLE_COLS.forEach((col, i) => {
+  MAINTENANCE_TABLE_COLS.filter(c=>PermissionUI.level('maintenance',c.key)>0).forEach((col, i) => {
     const sticky = col.fixed ? 'position:sticky;left:0;background:#f5f5f5;z-index:1;' : '';
     html += `<th style="padding:10px 8px;border:1px solid #e8e8e8;text-align:left;font-weight:600;color:#333;font-size:12px;white-space:nowrap;${sticky}">${col.title}</th>`;
   });
@@ -9117,14 +9115,14 @@ function renderMaintenanceList() {
       const record = item.record;
       const originalIdx = item.originalIdx;
       // 渲染时自动计算维保用时（如果报修日期和完成日期都有值但维保用时为空）
-      if ((!record.durationDays && record.durationDays !== 0) && record.reportDate && record.completeDate) {
+      if (PermissionUI.current()?.role==='superadmin' && (!record.durationDays && record.durationDays !== 0) && record.reportDate && record.completeDate) {
         const start = new Date(record.reportDate);
         const end = new Date(record.completeDate);
         const diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
         record.durationDays = diff >= 0 ? diff : 0;
       }
       html += '<tr style="border-bottom:1px solid #f0f0f0;">';
-      MAINTENANCE_TABLE_COLS.forEach((col, ci) => {
+      MAINTENANCE_TABLE_COLS.filter(c=>PermissionUI.level('maintenance',c.key)>0).forEach((col, ci) => {
         let val = record[col.key] || '-';
         if (col.key === 'isUnderWarranty') val = record.isUnderWarranty ? '是' : '否';
         if (col.key === 'extraCost' && record.extraCost !== undefined && record.extraCost !== '') {
@@ -9839,9 +9837,9 @@ async function saveMaintenanceRecord(idx) {
   };
 
   if (idx !== null && idx !== undefined) {
-    MAINTENANCE_RECORDS[idx] = { ...record, _syncId: MAINTENANCE_RECORDS[idx]._syncId };
+    MAINTENANCE_RECORDS[idx] = { ...MAINTENANCE_RECORDS[idx], ...Object.fromEntries(Object.entries(record).filter(([k])=>PermissionUI.level('maintenance',k)>=2)), _syncId: MAINTENANCE_RECORDS[idx]._syncId };
   } else {
-    MAINTENANCE_RECORDS.push(record);
+    MAINTENANCE_RECORDS.push(Object.fromEntries(Object.entries(record).filter(([k])=>k==='id'||PermissionUI.level('maintenance',k)>=2)));
     document.querySelector('[onclick^="saveMaintenanceRecord("]')?.setAttribute('onclick', 'saveMaintenanceRecord('+(MAINTENANCE_RECORDS.length-1)+')');
   }
 
@@ -9909,13 +9907,7 @@ const FINANCE_ROWS = [
 function getStoreFinance(storeIdx) {
   const store = STORES[storeIdx];
   if (!store) return null;
-  if (!store._finance) {
-    store._finance = {};
-  }
-  if (!store._finance._suppliers) {
-    store._finance._suppliers = {};
-  }
-  return store._finance;
+  return store._finance || {};
 }
 
 // 获取门店开业日期
@@ -11729,6 +11721,9 @@ function lockFinanceScroll(selectEl) {
 
 // 更新某列的供应商（局部更新，不重新渲染整个表单，防止页面左滑）
 function updateFinanceSupplier(storeIdx, colKey, supplierName) {
+  if(!PermissionUI.field('finance','_suppliers.'+colKey,true))return;
+  STORES[storeIdx]._finance ||= {};
+  STORES[storeIdx]._finance._suppliers ||= {};
   const bd = document.getElementById('financeEditBd');
   if (!bd) return;
   
@@ -11859,6 +11854,9 @@ function refreshFinanceCells(storeIdx) {
 
 // 更新单元格值
 function updateFinanceCell(storeIdx, rowId, colKey, value) {
+  if(!PermissionUI.field('finance',rowId+'.'+colKey,true))return;
+  STORES[storeIdx]._finance ||= {};
+  STORES[storeIdx]._finance._suppliers ||= {};
   const bd = document.getElementById('financeEditBd');
   
   const fin = getStoreFinance(storeIdx);
@@ -11912,6 +11910,9 @@ function closeFinanceRemarkEditor() {
 
 // 更新备注
 function updateFinanceRemark(storeIdx, rowId) {
+  if(!PermissionUI.field('finance',rowId+'._remark',true))return;
+  STORES[storeIdx]._finance ||= {};
+  STORES[storeIdx]._finance._suppliers ||= {};
   const input = document.getElementById('remarkEditInput');
   if (!input) return;
   
@@ -14185,40 +14186,7 @@ function renderSecuritySettings() {
         <button onclick="changePassword()" style="width:100%;padding:12px;background:#1677ff;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer;">修改密码</button>
       </div>
       
-      <!-- 授权新账号（仅超级管理员可见） -->
-      ${currentUser.role === 'superadmin' ? `
-      <div style="margin-bottom:24px;">
-        <h4 style="font-size:15px;font-weight:600;color:#333;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid #e8e8e8;">授权新账号</h4>
-        <div style="margin-bottom:12px;">
-          <label style="display:block;font-size:13px;color:#666;margin-bottom:6px;">新账号</label>
-          <input type="text" id="newAuthUsername" placeholder="请输入新账号用户名" style="width:100%;padding:10px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;box-sizing:border-box;">
-        </div>
-        <div style="margin-bottom:16px;">
-          <label style="display:block;font-size:13px;color:#666;margin-bottom:6px;">设置密码</label>
-          <input type="password" id="newAuthPassword" placeholder="请输入密码（至少6位）" style="width:100%;padding:10px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;box-sizing:border-box;">
-        </div>
-        <div style="margin-bottom:16px;">
-          <label style="display:block;font-size:13px;color:#666;margin-bottom:6px;">选择角色</label>
-          <select id="newAuthRole" style="width:100%;padding:10px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;box-sizing:border-box;background:#fff;">
-            <option value="admin">筹建管理员（可编辑主界面，不可编辑设置）</option>
-            <option value="engineer">工程管理员（可编辑主界面和结算明细，不可编辑设置）</option>
-            <option value="finance_guest">工程访客（可查看结算明细和维保记录，不可编辑）</option>
-            <option value="visitor">访客（仅可查看）</option>
-          </select>
-        </div>
-        <button onclick="authorizeNewAccount()" style="width:100%;padding:12px;background:#52c41a;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer;">授权账号</button>
-      </div>
-      ` : ''}
-      
-      <!-- 已授权账号列表（仅超级管理员可见） -->
-      ${currentUser.role === 'superadmin' ? `
-      <div style="margin-bottom:24px;">
-        <h4 style="font-size:15px;font-weight:600;color:#333;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid #e8e8e8;">已授权账号</h4>
-        <div id="authorizedAccountsList" style="max-height:200px;overflow-y:auto;">
-          <!-- 动态生成 -->
-        </div>
-      </div>
-      ` : ''}
+      ${currentUser.role === 'superadmin' ? `<button onclick="PermissionUI.open()" style="width:100%;padding:14px;background:#1677ff;color:#fff;border:0;border-radius:8px;cursor:pointer">账号与权限管理（账号 / 快捷模板 / 修改记录）</button>` : ''}
       
       <!-- 退出登录 -->
       <div style="margin-top:24px;padding-top:20px;border-top:2px solid #e8e8e8;">
@@ -14227,9 +14195,7 @@ function renderSecuritySettings() {
     `;
     
     // 渲染账号列表
-    if (currentUser.role === 'superadmin') {
-      renderAuthorizedAccountsList();
-    }
+
   }
 }
 
@@ -14362,7 +14328,7 @@ async function changePassword() {
     const response = await window.SessionAuth.request(`${API_BASE}/auth/accounts/${encodeURIComponent(currentUser.username)}/password`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword })
+      body: JSON.stringify({ newPassword, oldPassword })
     });
     
     const result = await response.json();
@@ -15464,7 +15430,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script src="independent-core.js?v=20261202-store-fees-release"></script>
-<script src="independent-ui.js?v=20261207-unified-login"></script>
+<script src="independent-core.js?v=20261207-permissions"></script>
+<script src="independent-ui.js?v=20261207-permissions"></script>
 </body>
 </html>

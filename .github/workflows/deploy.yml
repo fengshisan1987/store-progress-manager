@@ -19,6 +19,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --check backend/server.js && node --check backend/auth-session.js && node --check auth-client.js
       - run: node --check backend/independent-api.js && node --check backend/independent-store.js && node --check independent-core.js && node --check independent-ui.js
+      - run: node --check permissions-core.js && node --check permissions-ui.js && node --check backend/permissions.js && node --check backend/permission-finance.js
       - name: Package code only
         shell: bash
         run: |
@@ -26,6 +27,8 @@ jobs:
           tar -czf program-only.tar.gz -- \
             auth-client.js backend/auth-session.js 进度管理系统.html xlsx.min.js echarts.min.js sync-core.js sync-client.js material-plan.js backend/server.js backend/sync-store.js \
             independent-core.js independent-ui.js independent-ui.css backend/independent-api.js backend/independent-store.js \
+            construction-links-ui.js backend/construction-links.js backend/contract-summary.js backend/store-io.js \
+            permissions-core.js permissions-ui.js permissions-ui.css permission-catalog.json backend/permissions.js backend/permission-finance.js \
             package.json package-lock.json node_modules
           sha256sum program-only.tar.gz > program-only.tar.gz.sha256
       - uses: actions/upload-artifact@v4

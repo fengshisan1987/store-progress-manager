@@ -1,6 +1,7 @@
 /* Local test integration. Requires SyncCore and the application's existing globals. */
 let _syncBase=null,_syncQueue=Promise.resolve(),_syncPending=null,_syncConflict=null;
 let _syncEpoch=0,_syncBusy=0,_syncPollBusy=false,_syncTimer=null,_syncFailure=false;
+let _syncOwner=null;
 const SYNC_INTERVAL=5000;
 function syncUUID(){if(crypto.randomUUID)return crypto.randomUUID();const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
 const _syncEditors=['storeEditorPanel','nodeEditorPanel','basicFieldSettingsPanel','maintenanceEditorPanel','financeEditPanel','detailPanel'];
@@ -22,7 +23,7 @@ function syncStatus(message,error=false,persistent=false) {
   if(error){const button=document.createElement('button');button.textContent=_syncConflict?'核对冲突':'重试保存';button.onclick=()=>_syncConflict?showSyncConflict():saveStoresToServer().catch(()=>{});bar.appendChild(button);}
   if(!error&&!persistent)_syncStatusTimer=setTimeout(()=>{bar.style.display='none';_syncStatusTimer=null;},3000);
 }
-function syncKeepDraft(){try {sessionStorage.setItem('jd-sync-draft',JSON.stringify({base:_syncBase,local:syncSnapshot(),pending:_syncPending}));}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);}}
+function syncKeepDraft(owner){try {owner=owner||_syncOwner||JSON.parse(localStorage.getItem('auth_current_user')||'null');sessionStorage.setItem('jd-sync-draft',JSON.stringify({owner:owner?.username,permissionRevision:owner?.permissionRevision,base:_syncBase,local:syncSnapshot(),pending:_syncPending}));}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);}}
 function syncInstall(data,render=false) {
   STORES=SyncCore.clone(data.stores);BASIC_FIELDS=SyncCore.clone(data.basicFields);PHASES=SyncCore.clone(data.storePhases);
   SUPPLIERS=SyncCore.clone(data.suppliers);MAINTENANCE_RECORDS=SyncCore.clone(data.maintenanceRecords);
@@ -39,8 +40,9 @@ async function loadStoresFromServer() {
   try {
     const r=await syncFetch(`${API_BASE}/data`);if(!r.ok)throw Error('无法加载服务器数据');
     const d=await r.json();if(d._sync?.protocol!==2)throw Error('服务版本不匹配，请刷新或联系维护人员');
-    syncInstall(d);dataLoaded=true;
-    const saved=sessionStorage.getItem('jd-sync-draft');
+    syncInstall(d);dataLoaded=true;_syncOwner=JSON.parse(localStorage.getItem('auth_current_user')||'null');
+    let saved=sessionStorage.getItem('jd-sync-draft');
+    if(saved){const draft=JSON.parse(saved),owner=JSON.parse(localStorage.getItem('auth_current_user')||'null');if(draft.owner&&draft.owner!==owner?.username||draft.permissionRevision&&draft.permissionRevision!==owner?.permissionRevision){sessionStorage.setItem('jd-sync-draft-archived',saved);sessionStorage.removeItem('jd-sync-draft');saved=null;}}
     if(saved&&confirm('检测到本页未保存的草稿，是否恢复？恢复后仍需保存，冲突会再次核对。')){
       const draft=JSON.parse(saved);SyncCore.normalize(draft.local,()=>syncUUID());
       syncInstall(draft.local);_syncBase=draft.base;_syncPending=draft.pending||null;_syncFailure=true;syncStatus('已恢复草稿，请核对后保存。',true);
@@ -68,7 +70,7 @@ function saveStoresToServer() {
       syncStatus('正在保存，请稍候…',false,true);
       if(_syncPending)await syncSendPending();
       const snapshot=syncSnapshot(),changes=SyncCore.diff(_syncBase,snapshot);
-      if(changes.length){_syncPending={snapshot,body:{protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes}};syncKeepDraft();await syncSendPending();}
+      if(changes.length){_syncPending={snapshot,body:{protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes,...(window.permissionWriteIntent?{intent:window.permissionWriteIntent}:{})}};syncKeepDraft();await syncSendPending();}
       _syncFailure=false;
       if(syncDirty())syncKeepDraft();else sessionStorage.removeItem('jd-sync-draft');
       syncStatus(syncDirty()?'已保存提交内容，仍有后续修改未保存':'服务器已确认保存成功',false,syncDirty());

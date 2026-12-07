@@ -23,7 +23,7 @@ module.exports=function(file,readAuthData,now=Date.now){
     const session=sessions[hash(value)];if(!session||session.expires<=now())return null;
     const account=readAuthData().accounts.find(a=>a.username===session.username);
     if(!account||session.passwordHash!==hash(account.password))return null;
-    return {user:{username:account.username,role:account.role},expiresAt:session.expires};
+    return {user:{username:account.username,role:account.role,...(readAuthData().authorization?{permissions:account.permissions||null,permissionRevision:readAuthData().authorization.revision}:{})},expiresAt:session.expires};
   }
   function issue(account){
     const value=crypto.randomBytes(32).toString('hex'),key=hash(value);

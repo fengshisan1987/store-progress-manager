@@ -1,0 +1,34 @@
+Granular permissions release notes
+
+Current implementation is a local candidate, not deployed.
+Frontend entry: Settings > Security > Account and permission management.
+
+Deploy all changed tracked code plus permissions-core.js, permissions-ui.js,
+permissions-ui.css, permission-catalog.json, backend/permissions.js and
+backend/permission-finance.js. Keep production runtime JSON files and auth sessions.
+Do not copy synthetic preview auth.json/data.json/independent-data.json to production.
+
+First startup snapshots old accounts into per-account permissions and creates four
+editable role templates. Superadmin always retains full access. The original auth.json
+is copied to auth.json.before-permissions-TIMESTAMP with mode 0600 before migration.
+All permission templates, account grants, and audit history are persisted in auth.json.
+Template changes never silently cascade to existing accounts. New schema fields default
+to hidden for existing non-superuser snapshots until an administrator grants access.
+
+Read filters and write authorization are server-side. Separate monthly/dashboard routes
+return aggregates for dashboard-only accounts. Exports use server-filtered field lists.
+Finance projection computes granted derived cells from full data without shipping hidden
+source cells. Construction status derives on server from complete phases after node changes.
+User permission hash refreshes at 15s/focus; backend reads current grants on each request.
+
+Validation: node tests/permissions.test.cjs (Node 22 test runner; real HTTP fixture + linkedom).
+TEST_NODE_PATH selects Express deps; TEST_LINKEDOM selects linkedom. TEST_PORT optional.
+TEST_FIXTURE_DIR creates synthetic fixture only for local preview; it must be an isolated
+non-production folder. Never point it at a live backend directory.
+Backend remains compatible with Node 16.20 (existing application runtime).
+
+Before production release: back up current code plus runtime auth/data files, upload code,
+restart only store-progress-api, and verify superadmin, legacy-role and limited custom users.
+If rollback is needed, restore previous code. auth.json is backward-compatible for old
+role accounts, but custom role accounts must be disabled or migrated deliberately; never
+silently widen their access. Preserve permission audit/config backup for a later retry.

@@ -15,7 +15,7 @@ module.exports=function(file,hooks={}){
     if(old&&body.version!==old.version)fail(409,'此记录已被其他人修改。你的输入已保留，请复制需要的内容后重新打开核对。');
     if(old?.constructionId){
       const contract=data.tables.contracts.rows.find(r=>r.id===old.contractId);
-      if((body.contractId||null)!==old.contractId||(Object.hasOwn(body.values,'E')&&![old.values.E,contract?.values.C||''].includes(body.values.E)))fail(409,'此记录已关联筹建门店，请在筹建门店中更换合同');
+      if(((Object.hasOwn(body,'contractId')?body.contractId:old.contractId)||null)!==old.contractId||(Object.hasOwn(body.values,'E')&&![old.values.E,contract?.values.C||''].includes(body.values.E)))fail(409,'此记录已关联筹建门店，请在筹建门店中更换合同');
     }
     const row=old?Core.copy(old):{id:crypto.randomUUID(),version:0,values:{},contractId:null};
     const auto=['sequence','elapsed','customer'];
@@ -42,7 +42,7 @@ module.exports=function(file,hooks={}){
     } else if(body.table==='stores'&&table.columns.some(c=>['contract','customer'].includes(c.type))){
       const manualContract=table.columns.find(c=>c.id==='E').type!=='contract';
       const autoName=table.columns.find(c=>c.id==='F').type==='customer';
-      const id=manualContract&&(!old||row.values.E!==old.values.E)?null:body.contractId||null;
+      const id=manualContract&&(!old||row.values.E!==old.values.E)?null:(Object.hasOwn(body,'contractId')?body.contractId:old?.contractId)||null;
       const linked=id?data.tables.contracts.rows.find(r=>r.id===id):null;
       if(id&&!linked)fail(400,'所选合同不存在，请刷新合同列表');
       row.contractId=id;

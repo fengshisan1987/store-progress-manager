@@ -41,7 +41,7 @@ function readAuthData() {
         const content = fs.readFileSync(AUTH_FILE, 'utf8');
         return JSON.parse(content);
     } catch (e) {
-        return { accounts: DEFAULT_ACCOUNTS };
+        throw new Error('账号配置读取失败，已停止使用默认账号，请检查 auth.json');
     }
 }
 
@@ -117,6 +117,18 @@ function saveData(data) {
 }
 
 const independentApi = require('./independent-api')(app, readAuthData, constructionLinks);
+const permissions=require('./permissions')(__dirname,readAuthData,constructionLinks);
+constructionLinks.setPermissions(permissions);
+const permissionUser=req=>permissions.user(independentApi.user(req));
+function permissionRoute(fn){return (req,res)=>{try{res.setHeader('Cache-Control','no-store');res.json({success:true,...fn(req)});}catch(e){res.status(e.status||500).json({success:false,message:e.status?e.message:'权限操作失败，请稍后重试'});}};}
+app.post('/api/permissions/monthly',permissionRoute(req=>({stats:permissions.monthly(permissionUser(req),req.body.mode,req.body.status)})));
+app.get('/api/permissions/dashboard/:module',permissionRoute(req=>({stats:permissions.dashboard(permissionUser(req),req.params.module)})));
+app.get('/api/permissions',permissionRoute(req=>permissions.overview(permissionUser(req))));
+app.post('/api/permissions',permissionRoute(req=>permissions.change(permissionUser(req),req.body)));
+app.post('/api/permissions/export',permissionRoute(req=>{permissions.requireAction(permissionUser(req),req.body.module,'export');return {};}));
+app.post('/api/permissions/export-data',permissionRoute(req=>permissions.exportData(permissionUser(req),req.body.module)));
+app.get('/api/permissions/store-contract-options',permissionRoute(req=>({rows:permissions.contractOptions(permissionUser(req))})));
+
 
 // ========== 认证相关 API ==========
 
@@ -136,10 +148,7 @@ app.post('/api/auth/login', (req, res) => {
             success: true, 
             independentToken,
             expiresAt: session.expiresAt,
-            user: {
-                username: account.username,
-                role: account.role
-            }
+            user: permissions.user(account)
         });
       } catch(e) { res.status(503).json({success:false,message:'登录服务暂时不可用，请稍后重试'}); }
     } else {
@@ -147,125 +156,38 @@ app.post('/api/auth/login', (req, res) => {
     }
 });
 
-// 获取所有账号（需要超级管理员权限）
-app.get('/api/auth/accounts', (req, res) => {
-    const authData = readAuthData();
-    // 不返回密码
-    const accounts = authData.accounts.map(a => ({
-        username: a.username,
-        role: a.role,
-        createdAt: a.createdAt
-    }));
-    res.json({ success: true, accounts });
-});
-
-// 添加账号
-app.post('/api/auth/accounts', (req, res) => {
-    const { username, password, role } = req.body;
-    
-    if (!username || !password || !role) {
-        return res.status(400).json({ success: false, message: '缺少必要参数' });
-    }
-    
-    const authData = readAuthData();
-    
-    // 检查账号是否已存在
-    if (authData.accounts.find(a => a.username === username)) {
-        return res.status(409).json({ success: false, message: '账号已存在' });
-    }
-    
-    // 添加新账号
-    authData.accounts.push({
-        username,
-        password,
-        role,
-        createdAt: new Date().toISOString()
-    });
-    
-    saveAuthData(authData);
-    res.json({ success: true, message: '账号创建成功' });
-});
-
-// 删除账号
-app.delete('/api/auth/accounts/:username', (req, res) => {
-    const { username } = req.params;
-    
-    // 不允许删除默认管理员
-    if (username === 'admin') {
-        return res.status(403).json({ success: false, message: '不能删除默认管理员账号' });
-    }
-    
-    const authData = readAuthData();
-    const index = authData.accounts.findIndex(a => a.username === username);
-    
-    if (index === -1) {
-        return res.status(404).json({ success: false, message: '账号不存在' });
-    }
-    
-    authData.accounts.splice(index, 1);
-    saveAuthData(authData);
-    res.json({ success: true, message: '账号删除成功' });
-});
-
-// 修改密码
-app.put('/api/auth/accounts/:username/password', (req, res) => {
-    const { username } = req.params;
-    const { newPassword } = req.body;
-    
-    if (!newPassword) {
-        return res.status(400).json({ success: false, message: '新密码不能为空' });
-    }
-    
-    const authData = readAuthData();
-    const account = authData.accounts.find(a => a.username === username);
-    
-    if (!account) {
-        return res.status(404).json({ success: false, message: '账号不存在' });
-    }
-    
-    account.password = newPassword;
-    saveAuthData(authData);
-    res.json({ success: true, message: '密码修改成功' });
-});
-
-// 修改角色
-app.put('/api/auth/accounts/:username/role', (req, res) => {
-    const { username } = req.params;
-    const { role } = req.body;
-    
-    if (!role) {
-        return res.status(400).json({ success: false, message: '角色不能为空' });
-    }
-    
-    // 不允许修改默认管理员角色
-    if (username === 'admin') {
-        return res.status(403).json({ success: false, message: '不能修改默认管理员账号的角色' });
-    }
-    
-    const authData = readAuthData();
-    const account = authData.accounts.find(a => a.username === username);
-    
-    if (!account) {
-        return res.status(404).json({ success: false, message: '账号不存在' });
-    }
-    
-    account.role = role;
-    saveAuthData(authData);
-    res.json({ success: true, message: '角色修改成功' });
-});
+// Compatibility routes also enforce server-side authorization.
+app.get('/api/auth/accounts',permissionRoute(req=>({accounts:permissions.overview(permissionUser(req)).accounts})));
+app.post('/api/auth/accounts',permissionRoute(req=>{
+ const u=permissionUser(req);permissions.admin(u);const d=readAuthData(),template=d.authorization.templates.find(t=>t.id===req.body.role);
+ if(!template){const e=Error('请选择有效权限模板');e.status=400;throw e;}
+ permissions.change(u,{action:'accountSave',create:true,username:req.body.username,password:req.body.password,permissions:template.permissions,templateName:template.name,revision:d.authorization.revision});return {};
+}));
+app.delete('/api/auth/accounts/:username',permissionRoute(req=>{permissions.change(permissionUser(req),{action:'accountDelete',username:req.params.username,revision:readAuthData().authorization.revision});return {};}));
+app.put('/api/auth/accounts/:username/role',permissionRoute(req=>{
+ const u=permissionUser(req);permissions.admin(u);const d=readAuthData(),template=d.authorization.templates.find(t=>t.id===req.body.role);if(!template){const e=Error('模板不存在');e.status=400;throw e;}
+ permissions.change(u,{action:'accountSave',username:req.params.username,permissions:template.permissions,templateName:template.name,revision:d.authorization.revision});return {};
+}));
+app.put('/api/auth/accounts/:username/password',permissionRoute(req=>{
+ const u=permissionUser(req),d=readAuthData(),a=d.accounts.find(a=>a.username===req.params.username);
+ if(!u||u.username!==req.params.username){const e=Error('只能修改自己的密码');e.status=u?403:401;throw e;}
+ if(!a||req.body.oldPassword!==a.password){const e=Error('当前密码不正确');e.status=400;throw e;}
+ if(typeof req.body.newPassword!=='string'||req.body.newPassword.length<6||req.body.newPassword.length>200){const e=Error('新密码需为 6—200 位');e.status=400;throw e;}
+ a.password=req.body.newPassword;permissions.write(d);return {};
+}));
 
 // ========== 数据相关 API ==========
 
 // 获取数据
 app.get('/api/data', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(syncStore.get());
+    const u=permissionUser(req);if(!u)return res.status(401).json({message:'请重新登录'});res.json(permissions.filterBusiness(u,syncStore.get()));
 });
 
 // 保存数据
 app.post('/api/data', (req, res) => {
-    try { res.json(syncStore.save(req.body, {actor:independentApi.user(req)})); }
-    catch(e) { res.status(e.status || 500).json({success:false,message:e.status?e.message:'保存失败，原数据保留，请稍后重试',conflicts:e.conflicts,data:e.data}); }
+    try { const u=permissionUser(req);if(!u)return res.status(401).json({message:'请重新登录'});const result=syncStore.save(req.body,{actor:u});result.data=permissions.filterBusiness(u,result.data);res.json(result); }
+    catch(e) { res.status(e.status || 500).json({success:false,message:e.status?e.message:'保存失败，原数据保留，请稍后重试',conflicts:e.status===409?(permissionUser(req)?.role==='superadmin'?e.conflicts:[]):undefined,data:e.data?permissions.filterBusiness(permissionUser(req),e.data):undefined}); }
 });
 
 // 健康检查
@@ -282,6 +204,7 @@ app.get('/api/banner', (req, res) => {
 
 // 保存 Banner 内容
 app.post('/api/banner', (req, res) => {
+    try{permissions.requireAction(permissionUser(req),'settings','banner');}catch(e){return res.status(e.status).json({message:e.message});}
     const { text, bold, fontSize, enabled } = req.body;
     saveBanner({ text: text || '', bold: !!bold, fontSize: fontSize || '16px', enabled: !!enabled });
     res.json({ success: true, message: 'Banner 保存成功' });
@@ -290,7 +213,7 @@ app.post('/api/banner', (req, res) => {
 // 静态文件服务
 app.get('/', (req,res) => res.redirect('/jd/'));
 app.get('/jd/', (req,res) => res.sendFile(path.join(__dirname, '../进度管理系统.html')));
-for (const name of ['auth-client.js','xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
+for (const name of ['permissions-core.js','permissions-ui.js','permissions-ui.css','auth-client.js','material-plan.js','xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
  app.get('/jd/'+name, (req,res) => res.sendFile(path.join(__dirname,'..',name)));
 }
 

@@ -1,0 +1,62 @@
+{
+  "maintenance": {
+    "storeName": "报修门店",
+    "storeArea": "区域",
+    "storeType": "门店类型",
+    "openingDate": "开业日期",
+    "maintenanceType": "维保类型",
+    "supplier": "所属供应商",
+    "content": "维保内容",
+    "isUnderWarranty": "是否保内",
+    "extraCost": "额外费用",
+    "reportDate": "报修日期",
+    "completeDate": "完成日期",
+    "durationDays": "维保用时",
+    "remark": "备注"
+  },
+  "suppliers": {
+    "name": "供应商名称",
+    "categories": "供应商性质",
+    "contactName": "联系人",
+    "contactPhone": "联系电话",
+    "contractType": "合同性质",
+    "coverageArea": "覆盖区域",
+    "hasContract": "是否签署合同",
+    "contractStart": "合同开始日期",
+    "contractEnd": "合同结束日期",
+    "hasDeposit": "保证金是否缴纳",
+    "depositAmount": "实缴保证金",
+    "remainingDeposit": "剩余保证金",
+    "remark": "备注"
+  },
+  "financeColumns": [
+    "工程硬装",
+    "安装收尾",
+    "广告物料",
+    "家具",
+    "灯具",
+    "配电箱",
+    "设计",
+    "空调",
+    "消防",
+    "其他工程类"
+  ],
+  "financeRows": {
+    "initQuote": "初始报价金额",
+    "initCost": "初始成本金额",
+    "initProfit": "初始利润",
+    "changeQuote": "增减项报价金额",
+    "changeCost": "增减项成本金额",
+    "changeProfit": "增减项利润",
+    "commissionAmount": "佣金金额",
+    "finalQuote": "最终对外报价金额",
+    "finalPay": "最终应支付结算金额",
+    "finalProfit": "最终利润",
+    "firstPay": "首次结算支付金额",
+    "secondPay": "后续结算支付金额",
+    "unpaid": "未支付金额",
+    "unitQuotePrice": "报价平米单价",
+    "unitCostPrice": "成本平米单价",
+    "grossMargin": "毛利率"
+  }
+}

@@ -15,11 +15,15 @@
     window.updateUserRoleDisplay?.();
   }
   function accept(result){
+    const permissionsChanged=user&&user.permissionRevision!==undefined&&user.permissionRevision!==result.user.permissionRevision;
+    const previousUser=user;
     user=result.user;lastUsername=user.username;blocked=false;
     cache({...user,expiresAt:result.expiresAt});
     // Old bearer tokens are no longer needed; all modules use the HttpOnly cookie.
     try{sessionStorage.removeItem('independent_token');localStorage.removeItem('auth_token');}catch(e){}
     window.updateUserRoleDisplay?.();
+    window.PermissionUI?.apply?.();
+    if(permissionsChanged)window.PermissionUI?.changed(previousUser);
   }
   async function raw(url,options={}){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -82,5 +86,5 @@
   window.addEventListener('focus',recheck);
   document.addEventListener('visibilitychange',recheck);
   window.addEventListener('storage',e=>{if(e.key==='jd_auth_event')recheck();});
-  setInterval(recheck,60000);
+  setInterval(recheck,15000);
 })();

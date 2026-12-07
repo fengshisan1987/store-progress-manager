@@ -13,5 +13,7 @@ node_modules/
 # Private runtime data for independent modules (seeded outside Git)
 /backend/independent-data.json*
 /backend/auth.json
+/backend/auth.json.*
+/tests/permissions-results.json
 /backend/banner.json
 /backend/auth-sessions.json*
