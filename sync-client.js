@@ -10,7 +10,7 @@ function syncSnapshot() {
   SyncCore.normalize(d,()=>syncUUID());return SyncCore.clone(d);
 }
 function syncDirty(){return !!_syncBase&&SyncCore.diff(_syncBase,syncSnapshot()).length>0;}
-function syncEditing(){return _syncEditors.some(id=>document.getElementById(id)?.classList.contains('open'))||['datePickerOverlay','stopWorkOverlay'].some(id=>document.getElementById(id)?.classList.contains('show'))||!!document.getElementById('acceptanceConfirmDialog')||!!document.getElementById('materialPlanDialog')||!!document.getElementById('supplierModalOverlay')||!!document.getElementById('syncConflictDialog')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
+function syncEditing(){return !!window.EquipmentUI?.isEditing()||_syncEditors.some(id=>document.getElementById(id)?.classList.contains('open'))||['datePickerOverlay','stopWorkOverlay'].some(id=>document.getElementById(id)?.classList.contains('show'))||!!document.getElementById('acceptanceConfirmDialog')||!!document.getElementById('materialPlanDialog')||!!document.getElementById('supplierModalOverlay')||!!document.getElementById('syncConflictDialog')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
 let _syncStatusTimer=null;
 function syncStatus(message,error=false,persistent=false) {
   if(_syncStatusTimer!==null){clearTimeout(_syncStatusTimer);_syncStatusTimer=null;}

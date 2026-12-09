@@ -29,6 +29,7 @@ jobs:
             independent-core.js independent-ui.js independent-ui.css backend/independent-api.js backend/independent-store.js \
             construction-links-ui.js backend/construction-links.js backend/contract-summary.js backend/store-io.js \
             permissions-core.js permissions-ui.js permissions-ui.css permission-catalog.json backend/permissions.js backend/permission-finance.js \
+            equipment-core.js equipment-ui.js equipment-ui.css equipment-import.js equipment-import-ui.js equipment-pdf.js backend/equipment-catalog.js vendor/pdfjs \
             package.json package-lock.json node_modules
           sha256sum program-only.tar.gz > program-only.tar.gz.sha256
       - uses: actions/upload-artifact@v4

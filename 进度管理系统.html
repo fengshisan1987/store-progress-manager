@@ -2224,10 +2224,16 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <script src="./xlsx.min.js"></script>
 <link rel="stylesheet" href="permissions-ui.css?v=20261207-permissions">
 <script src="permissions-core.js?v=20261207-permissions"></script>
-<script src="permissions-ui.js?v=20261207-permissions"></script>
+<script src="permissions-ui.js?v=20261209-equipment-simple"></script>
+<link rel="stylesheet" href="equipment-ui.css?v=20261209-equipment-simple">
+<script src="equipment-core.js?v=20261209-equipment-simple"></script>
+<script src="equipment-import.js?v=20261209-equipment-simple"></script>
+<script src="equipment-pdf.js?v=20261209-equipment-simple"></script>
+<script src="equipment-import-ui.js?v=20261209-equipment-simple"></script>
+<script src="equipment-ui.js?v=20261209-equipment-simple"></script>
 <script src="./auth-client.js?v=20261207-permissions"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261207-permissions"></script>
+<script src="./sync-client.js?v=20261209-equipment-simple"></script>
 <script src="./construction-links-ui.js?v=20261207-permissions"></script>
 <script src="./material-plan.js?v=20261207-permissions"></script>
 <script src="./echarts.min.js"></script>
@@ -6802,6 +6808,7 @@ function exportFinanceData(fileName) {
   const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '工程结算明细');
+  EquipmentUI.appendSheet(wb, STORES);
   XLSX.writeFile(wb, fileName);
   showToast('工程结算明细导出成功');
   closeExportModal();
@@ -9907,7 +9914,13 @@ const FINANCE_ROWS = [
 function getStoreFinance(storeIdx) {
   const store = STORES[storeIdx];
   if (!store) return null;
-  return store._finance || {};
+  return (typeof EquipmentUI !== 'undefined' && EquipmentUI.financeFor(store)) || store._finance || {};
+}
+
+function getEditableStoreFinance(storeIdx) {
+  const draft = EquipmentUI.financeFor(STORES[storeIdx]);
+  if (draft) return draft;
+  return STORES[storeIdx]._finance ||= {};
 }
 
 // 获取门店开业日期
@@ -11441,14 +11454,16 @@ function renderFinanceTable(storeIdx, isEdit, rowFilter) {
     if (isEdit && row.editable) {
       html += `<td style="padding:4px;border:1px solid #e8e8e8;text-align:right;">
         <input type="number" step="0.01" 
+          ${['initQuote','initCost'].includes(row.rowId) && EquipmentCore.active(fin) ? 'readonly data-equipment-calculated="true" title="由设备明细自动计算，请点击编辑设备明细调整"' : ''}
           value="${equipVal.toFixed(2)}" 
           data-row="${row.rowId}" data-col="设备费用" 
           onchange="updateFinanceCell(${storeIdx},'${row.rowId}','设备费用',this.value)"
           style="width:100%;padding:4px 6px;border:1px solid #d9d9d9;border-radius:4px;font-size:12px;text-align:right;box-sizing:border-box;"
         />
+        ${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx) : ''}
       </td>`;
     } else {
-      html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;" data-fin-equip="${row.rowId}">${equipDisplay}</td>`;
+      html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;" data-fin-equip="${row.rowId}">${equipDisplay}${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx, true) : ''}</td>`;
     }
     
     // 整体筹建费用总计
@@ -11621,7 +11636,7 @@ function renderFinanceTableRows(storeIdx, rowFilter, rowClass) {
     if (row.rowId === 'grossMargin') {
       equipDisplay = (equipVal * 100).toFixed(2) + '%';
     }
-    html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;">${equipDisplay}</td>`;
+    html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;">${equipDisplay}${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx, true) : ''}</td>`;
 
     // 整体筹建费用总计
     const total = calcRowTotal(storeIdx, row.rowId);
@@ -11660,6 +11675,7 @@ function openFinanceEdit(storeIdx) {
     return;
   }
   const store = STORES[storeIdx];
+  EquipmentUI.beginFinance(storeIdx);
   document.getElementById('financeEditTitle').innerHTML = `💰 ${store['门店'] || '未命名门店'} - 结算明细`;
   document.getElementById('financeEditBd').innerHTML = renderFinanceEditForm(storeIdx);
   document.getElementById('financeEditPanel').classList.add('open');
@@ -11668,6 +11684,7 @@ function openFinanceEdit(storeIdx) {
 
 // 关闭结算明细编辑面板
 function closeFinanceEdit() {
+  EquipmentUI.cancelFinance();
   document.getElementById('financeEditPanel').classList.remove('open');
   window._financeEditingStoreIdx = null;
 }
@@ -11722,8 +11739,8 @@ function lockFinanceScroll(selectEl) {
 // 更新某列的供应商（局部更新，不重新渲染整个表单，防止页面左滑）
 function updateFinanceSupplier(storeIdx, colKey, supplierName) {
   if(!PermissionUI.field('finance','_suppliers.'+colKey,true))return;
-  STORES[storeIdx]._finance ||= {};
-  STORES[storeIdx]._finance._suppliers ||= {};
+  const editableFin = getEditableStoreFinance(storeIdx);
+  editableFin._suppliers ||= {};
   const bd = document.getElementById('financeEditBd');
   if (!bd) return;
   
@@ -11855,8 +11872,8 @@ function refreshFinanceCells(storeIdx) {
 // 更新单元格值
 function updateFinanceCell(storeIdx, rowId, colKey, value) {
   if(!PermissionUI.field('finance',rowId+'.'+colKey,true))return;
-  STORES[storeIdx]._finance ||= {};
-  STORES[storeIdx]._finance._suppliers ||= {};
+  if(colKey==='设备费用'&&['initQuote','initCost'].includes(rowId)&&EquipmentCore.active(getStoreFinance(storeIdx)))return;
+  getEditableStoreFinance(storeIdx);
   const bd = document.getElementById('financeEditBd');
   
   const fin = getStoreFinance(storeIdx);
@@ -11911,8 +11928,7 @@ function closeFinanceRemarkEditor() {
 // 更新备注
 function updateFinanceRemark(storeIdx, rowId) {
   if(!PermissionUI.field('finance',rowId+'._remark',true))return;
-  STORES[storeIdx]._finance ||= {};
-  STORES[storeIdx]._finance._suppliers ||= {};
+  getEditableStoreFinance(storeIdx);
   const input = document.getElementById('remarkEditInput');
   if (!input) return;
   
@@ -11942,10 +11958,15 @@ async function saveFinanceData(storeIdx) {
   const bodyDiv = document.getElementById('finance-list-body');
   if (bodyDiv) _finScrollLeft = bodyDiv.scrollLeft;
   
-  await saveStores();
-  closeFinanceEdit();
-  renderFinanceStoreList();
-  showToast('结算数据已保存');
+  try {
+    EquipmentUI.prepareSave(storeIdx);
+    await saveStores();
+    closeFinanceEdit();
+    renderFinanceStoreList();
+    showToast('结算数据已保存');
+  } catch (e) {
+    showToast(e.message || '保存失败，编辑内容已保留');
+  }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

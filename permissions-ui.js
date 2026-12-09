@@ -7,9 +7,9 @@
  function guard(m,a){return can(m,a)||deny();}
  function ensureHome(){const active=document.querySelector('.tab-item.active')?.dataset.tab,map={detail:'construction',contract:'contracts',storeinfo:'stores',finance:'finance',maintenance:'maintenance',promotion:'promotion'};if(!map[active]||can(map[active],'view')||can(map[active],'dashboard')||active==='finance'&&can('suppliers','view'))return;const first=Object.entries(map).find(([,m])=>can(m,'view')||can(m,'dashboard'));window.switchTab?.(first?first[0]:can('suppliers','view')?'finance':'settings');}
  function btn(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
- let panel=null,state=null,dirty=false;
+ let panel=null,state=null,dirty=false,financeEditing=false;
  async function api(body){const r=await SessionAuth.request('/jd-api/permissions',{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(d.message||'请求失败');return d;}
- function close(force=false){if(dirty&&!force&&!confirm('权限设置尚未保存，确定放弃修改？'))return;panel?.remove();panel=null;dirty=false;}
+ function close(force=false){if(dirty&&!force&&!confirm('编辑内容尚未保存，确定放弃修改？'))return;if(financeEditing)window.EquipmentUI?.cancelFinance();financeEditing=false;panel?.remove();panel=null;dirty=false;}
  function frame(title){
    if(panel)panel.remove();panel=el('div',undefined,'pm-overlay');const dialog=el('section',undefined,'pm-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',title);
    const head=el('div',undefined,'pm-head'),body=el('div',undefined,'pm-body'),foot=el('div',undefined,'pm-foot'),error=el('div','', 'pm-error');error.setAttribute('role','alert');head.append(el('h2',title),btn('关闭',()=>close()));foot.append(error);dialog.append(head,body,foot);panel.append(dialog);document.body.append(panel);
@@ -75,7 +75,7 @@
  function changed(previousUser){
    window.stopSyncPolling?.();
    if(window.syncDirty?.())window.syncKeepDraft?.(previousUser);
-   if(window.syncDirty?.()||window.IndependentUI?.hasUnsavedChanges?.()){
+   if(window.syncDirty?.()||window.IndependentUI?.hasUnsavedChanges?.()||window.EquipmentUI?.isEditing()){
      if(document.getElementById('permission-change-notice'))return;
      const bar=el('div',undefined,'pm-change-notice');bar.id='permission-change-notice';bar.setAttribute('role','alert');bar.append(el('span','账号权限已更新，后台已按新权限控制保存。本页有未保存内容，请先复制需要保留的内容，再重新加载。'),btn('重新加载权限',()=>{if(confirm('已复制需要保留的内容？重新加载将关闭本页编辑框。'))location.reload();}));document.body.append(bar);return;
    }
@@ -83,21 +83,22 @@
  }
  async function filteredExport(m,name){
    const r=await SessionAuth.request('/jd-api/permissions/export-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:m})}),d=await r.json();if(!r.ok)throw Error(d.message||'导出失败');
-   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([d.headers,...d.rows]);XLSX.utils.book_append_sheet(wb,ws,P.modules[m]);XLSX.writeFile(wb,name||P.modules[m]+'.xlsx');window.closeExportModal?.();
+   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([d.headers,...d.rows]);XLSX.utils.book_append_sheet(wb,ws,P.modules[m]);if(d.equipment)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([d.equipment.headers,...d.equipment.rows]),d.equipment.name);XLSX.writeFile(wb,name||P.modules[m]+'.xlsx');window.closeExportModal?.();
  }
  function limitedFinance(){return current()?.role!=='superadmin'&&(!can('construction','view')||!level('construction','门店')||typeof FINANCE_ROWS!=='undefined'&&FINANCE_ROWS.some(r=>[...FINANCE_COLUMNS.map(c=>c.key),'设备费用'].some(c=>level('finance',r.rowId+'.'+c)===0)));}
  function partialView(m){return !can(m,'view')||Object.values(current()?.permissions?.modules[m]?.fields||{}).some(n=>!n);}
  function financeTable(storeIdx,editable=false){
-   const store=STORES[storeIdx],info=store._permissionFinance?.info||{},fields=current()?.permissions?.modules.finance?.fields||{},table=el('table',undefined,'pm-list'),inputs=[];
+   const store=STORES[storeIdx],fin=window.EquipmentUI?.financeFor(store)||store._finance||{},info=store._permissionFinance?.info||{},fields=current()?.permissions?.modules.finance?.fields||{},table=el('table',undefined,'pm-list'),inputs=[];
    const head=el('tr');for(const title of ['费用明细','项目','数值 / 内容'])head.append(el('th',title));table.append(head);
    for(const [key,n] of Object.entries(fields)){if(!n||key.startsWith('store.'))continue;const [row,col]=key.split('.');if(!col)continue;const title=row==='_suppliers'?'供应商':FINANCE_ROWS.find(r=>r.rowId===row)?.detail||row;
      const tr=el('tr'),cell=el('td');tr.append(el('td',title),el('td',col==='_remark'?'金额备注':col),cell);
-     const value=row==='_suppliers'||col==='_remark'?store._finance?.[row]?.[col]||'':store._permissionFinance?.values[key]??store._finance?.[row]?.[col]??'';
-     if(editable&&n===2&&can('finance','edit')){const input=el('input');input.value=String(value);input.setAttribute('aria-label',title+' '+col);if(row!=='_suppliers'&&col!=='_remark'){input.type='number';input.step='0.01';}cell.append(input);inputs.push({row,col,input,value});}else cell.textContent=typeof value==='number'?(row==='grossMargin'?(value*100).toFixed(2)+'%':value.toFixed(2)):String(value||'—');table.append(tr);
-   }return {table,inputs,info};
+     let value=row==='_suppliers'||col==='_remark'?fin[row]?.[col]||'':fin[row]?.[col]??store._permissionFinance?.values[key]??'';
+     if(col==='设备费用'&&level('finance','initCost.设备费用')&&level('finance','initQuote.设备费用')&&typeof calcFinanceValue==='function')value=calcFinanceValue(storeIdx,row,col);
+     if(editable&&n===2&&can('finance','edit')){const input=el('input');input.value=String(value);input.setAttribute('aria-label',title+' '+col);if(row!=='_suppliers'&&col!=='_remark'){input.type='number';input.step='0.01';}input.readOnly=col==='设备费用'&&['initCost','initQuote'].includes(row)&&window.EquipmentCore?.active(fin);input.oninput=()=>{if(input.readOnly)return;const f=EquipmentUI.financeFor(store);f[row]||={};f[row][col]=row==='_suppliers'||col==='_remark'?input.value:input.value===''?'':Number(input.value);dirty=true;};cell.append(input);inputs.push({row,col,input,value});}else cell.textContent=typeof value==='number'?(row==='grossMargin'?(value*100).toFixed(2)+'%':value.toFixed(2)):String(value||'—');table.append(tr);
+   }const html=window.EquipmentUI?.buttonHtml(storeIdx,!editable);if(html){const tr=el('tr'),cell=el('td');cell.colSpan=3;cell.innerHTML=html;tr.append(cell);table.append(tr);}return {table,inputs,info};
  }
- function editFinance(storeIdx){if(!guard('finance','edit'))return;const f=frame('编辑授权结算字段'),{table,inputs,info}=financeTable(storeIdx,true);f.body.append(el('p',(info['门店']||'门店名称未授权')+' · 仅显示此账号获授权的费用项目。','pm-note'),table);f.body.oninput=()=>dirty=true;
-   f.foot.append(btn('保存',async()=>{try{for(const {row,col,input,value} of inputs){if(String(value)===input.value)continue;STORES[storeIdx]._finance||={};STORES[storeIdx]._finance[row]||={};STORES[storeIdx]._finance[row][col]=row==='_suppliers'||col==='_remark'?input.value:input.value===''?'':Number(input.value);}await saveStores();dirty=false;close(true);await window.syncFromServer?.();financeList();}catch(e){f.error.textContent=e.message;}},'pm-primary'));
+ function editFinance(storeIdx){if(!guard('finance','edit'))return;const f=frame('编辑授权结算字段');financeEditing=true;EquipmentUI.beginFinance(storeIdx,()=>{dirty=true;render();});function render(){const {table,info}=financeTable(storeIdx,true);f.body.replaceChildren(el('p',(info['门店']||'门店名称未授权')+' · 仅显示此账号获授权的费用项目。','pm-note'),table);}render();f.body.oninput=()=>dirty=true;
+   f.foot.append(btn('保存',async()=>{try{EquipmentUI.prepareSave(storeIdx);await saveStores();dirty=false;close(true);await window.syncFromServer?.();financeList();}catch(e){f.error.textContent=e.message;}},'pm-primary'));
  }
  function financeList(){const root=document.getElementById('finance-store-list');if(!root)return;root.replaceChildren();root.append(el('p','当前只展示获授权的门店和费用项目；计算结果由服务器按完整数据计算。','pm-note'));const query=el('input');query.placeholder='搜索门店';query.setAttribute('aria-label','搜索授权结算门店');root.append(query);const list=el('div');root.append(list);
    const render=()=>{list.replaceChildren();STORES.map((s,idx)=>({s,idx})).reverse().filter(({s})=>Object.values(s._permissionFinance?.info||{}).join(' ').includes(query.value)).forEach(({s,idx})=>{const d=el('details'),summary=el('summary',(s._permissionFinance?.info?.['门店']||'门店名称未授权')+' · '+(s._permissionFinance?.info?.['区域']||''));d.append(summary);let loaded=false;d.ontoggle=()=>{if(d.open&&!loaded){loaded=true;d.append(financeTable(idx).table);if(can('finance','edit'))d.append(btn('编辑授权费用',()=>editFinance(idx)));}};list.append(d);});};query.oninput=render;render();
