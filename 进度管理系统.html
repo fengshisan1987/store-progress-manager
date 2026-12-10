@@ -2224,13 +2224,14 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <script src="./xlsx.min.js"></script>
 <link rel="stylesheet" href="permissions-ui.css?v=20261207-permissions">
 <script src="permissions-core.js?v=20261207-permissions"></script>
-<script src="permissions-ui.js?v=20261209-equipment-simple"></script>
-<link rel="stylesheet" href="equipment-ui.css?v=20261209-equipment-simple">
-<script src="equipment-core.js?v=20261209-equipment-simple"></script>
-<script src="equipment-import.js?v=20261209-equipment-simple"></script>
-<script src="equipment-pdf.js?v=20261209-equipment-simple"></script>
-<script src="equipment-import-ui.js?v=20261209-equipment-simple"></script>
-<script src="equipment-ui.js?v=20261209-equipment-simple"></script>
+<script src="permissions-ui.js?v=20261210-equipment-payments"></script>
+<link rel="stylesheet" href="equipment-ui.css?v=20261210-equipment-payments">
+<script src="equipment-core.js?v=20261210-equipment-payments"></script>
+<script src="equipment-import.js?v=20261210-equipment-payments"></script>
+<script src="equipment-excel.js?v=20261210-equipment-payments"></script>
+<script src="equipment-pdf.js?v=20261210-equipment-payments"></script>
+<script src="equipment-import-ui.js?v=20261210-equipment-payments"></script>
+<script src="equipment-ui.js?v=20261210-equipment-payments"></script>
 <script src="./auth-client.js?v=20261207-permissions"></script>
 <script src="./sync-core.js"></script>
 <script src="./sync-client.js?v=20261209-node-save"></script>
@@ -11454,16 +11455,16 @@ function renderFinanceTable(storeIdx, isEdit, rowFilter) {
     if (isEdit && row.editable) {
       html += `<td style="padding:4px;border:1px solid #e8e8e8;text-align:right;">
         <input type="number" step="0.01" 
-          ${['initQuote','initCost'].includes(row.rowId) && EquipmentCore.active(fin) ? 'readonly data-equipment-calculated="true" title="由设备明细自动计算，请点击编辑设备明细调整"' : ''}
+          ${EquipmentCore.locked(fin,row.rowId) ? 'readonly data-equipment-calculated="true" title="由设备明细自动计算，请点击编辑设备明细调整"' : ''}
           value="${equipVal.toFixed(2)}" 
           data-row="${row.rowId}" data-col="设备费用" 
           onchange="updateFinanceCell(${storeIdx},'${row.rowId}','设备费用',this.value)"
           style="width:100%;padding:4px 6px;border:1px solid #d9d9d9;border-radius:4px;font-size:12px;text-align:right;box-sizing:border-box;"
         />
-        ${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx) : ''}
+        ${['initQuote','changeQuote'].includes(row.rowId) ? EquipmentUI.buttonHtml(storeIdx,false,row.rowId==='changeQuote'?'change':'init') : ''}
       </td>`;
     } else {
-      html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;" data-fin-equip="${row.rowId}">${equipDisplay}${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx, true) : ''}</td>`;
+      html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;" data-fin-equip="${row.rowId}">${equipDisplay}${['initQuote','changeQuote'].includes(row.rowId) ? EquipmentUI.buttonHtml(storeIdx,true,row.rowId==='changeQuote'?'change':'init') : ''}</td>`;
     }
     
     // 整体筹建费用总计
@@ -11636,7 +11637,7 @@ function renderFinanceTableRows(storeIdx, rowFilter, rowClass) {
     if (row.rowId === 'grossMargin') {
       equipDisplay = (equipVal * 100).toFixed(2) + '%';
     }
-    html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;">${equipDisplay}${row.rowId === 'initQuote' ? EquipmentUI.buttonHtml(storeIdx, true) : ''}</td>`;
+    html += `<td style="padding:8px 10px;border:1px solid #e8e8e8;text-align:right;color:#333;">${equipDisplay}${['initQuote','changeQuote'].includes(row.rowId) ? EquipmentUI.buttonHtml(storeIdx,true,row.rowId==='changeQuote'?'change':'init') : ''}</td>`;
 
     // 整体筹建费用总计
     const total = calcRowTotal(storeIdx, row.rowId);
@@ -11872,7 +11873,7 @@ function refreshFinanceCells(storeIdx) {
 // 更新单元格值
 function updateFinanceCell(storeIdx, rowId, colKey, value) {
   if(!PermissionUI.field('finance',rowId+'.'+colKey,true))return;
-  if(colKey==='设备费用'&&['initQuote','initCost'].includes(rowId)&&EquipmentCore.active(getStoreFinance(storeIdx)))return;
+  if(colKey==='设备费用'&&EquipmentCore.locked(getStoreFinance(storeIdx),rowId))return;
   getEditableStoreFinance(storeIdx);
   const bd = document.getElementById('financeEditBd');
   

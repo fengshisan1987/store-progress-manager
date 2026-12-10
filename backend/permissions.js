@@ -30,7 +30,7 @@ module.exports=function(directory,readAuth,services){
     for(const key of ['门店','区域','门店类型','装修形式','预估验收日期','门店已验收','已正式开业','门店面积'])modules.finance.fields.push({key:'store.'+key,label:key,group:'门店基础资料',readonly:true});
     for(const [row,title] of Object.entries(labels.financeRows))for(const col of [...cols,'_remark'])modules.finance.fields.push({key:row+'.'+col,label:title+' · '+(col==='_remark'?'金额备注':col),group:title,readonly:['工程类费用小计','整体筹建费用总计'].includes(col)||!['initQuote','initCost','changeQuote','changeCost','commissionAmount','firstPay','secondPay'].includes(row)});
     for(const col of cols)modules.finance.fields.push({key:'_suppliers.'+col,label:col+'供应商',group:'供应商关联'});
-    for(const s of b.stores)for(const [row,v] of Object.entries(s._finance||{}))if(row!==Equipment.key&&v&&typeof v==='object')for(const col of Object.keys(v))if(!modules.finance.fields.some(f=>f.key===row+'.'+col))modules.finance.fields.push({key:row+'.'+col,label:(labels.financeRows[row]||row)+' · '+col,group:labels.financeRows[row]||'其他费用'});
+    for(const s of b.stores)for(const [row,v] of Object.entries(s._finance||{}))if(!Equipment.internalKeys.includes(row)&&v&&typeof v==='object')for(const col of Object.keys(v))if(!modules.finance.fields.some(f=>f.key===row+'.'+col))modules.finance.fields.push({key:row+'.'+col,label:(labels.financeRows[row]||row)+' · '+col,group:labels.financeRows[row]||'其他费用'});
     modules.settings.actions=['banner','nodes','basicFields'];modules.promotion.pending=true;
     const options=new Map();
     for(const s of b.stores)options.set('c:'+s._syncId,{id:'c:'+s._syncId,name:s['门店']||'未命名筹建门店',region:s['区域']||'',constructionId:s._syncId});
@@ -115,12 +115,17 @@ module.exports=function(directory,readAuth,services){
       for(const [k,v] of Object.entries(r))if(!k.startsWith('_')&&P.level(u,'construction',k)>0&&visible(u,'construction'))row[k]=P.copy(v);
       if(P.can(u,'construction','link')&&r._contractLink)row._contractLink=P.copy(r._contractLink);
       if(visible(u,'finance')){const calc=require('./permission-finance')(r);row._permissionFinance={values:{},info:{}};for(const [key,n] of Object.entries(u.permissions.modules.finance.fields)){if(n<1)continue;const [type,col]=key.split('.');if(type==='store')row._permissionFinance.info[col]=r[col]??'';else if(type!=='_suppliers'&&col!=='_remark')row._permissionFinance.values[key]=calc.value(type,col);}
-        row._finance={};for(const [key,vals] of Object.entries(r._finance||{}))if(key!==Equipment.key&&vals&&typeof vals==='object'){const kept=Object.fromEntries(Object.entries(vals).filter(([col])=>P.level(u,'finance',key+'.'+col)>0));if(Object.keys(kept).length)row._finance[key]=kept;}
+        row._finance={};for(const [key,vals] of Object.entries(r._finance||{}))if(!Equipment.internalKeys.includes(key)&&vals&&typeof vals==='object'){const kept=Object.fromEntries(Object.entries(vals).filter(([col])=>P.level(u,'finance',key+'.'+col)>0));if(Object.keys(kept).length)row._finance[key]=kept;}
         // Keep authorized row containers so a first value is sent as a leaf patch,
         // never as a replacement of a row containing hidden fees.
         for(const [key,n] of Object.entries(u.permissions.modules.finance.fields)){const type=key.split('.')[0];if(n>0&&(own(labels.financeRows,type)||type==='_suppliers'))row._finance[type]||={};}
-        const cost=P.level(u,'finance','initCost.设备费用')>0,quote=P.level(u,'finance','initQuote.设备费用')>0;
-        if(Equipment.active(r._finance)&&(cost||quote))row._finance[Equipment.key]=Equipment.project(r._finance[Equipment.key],cost,quote);}
+        const payAccess={firstPay:P.level(u,'finance','firstPay.设备费用')>0,secondPay:P.level(u,'finance','secondPay.设备费用')>0,unpaid:P.level(u,'finance','unpaid.设备费用')>0};
+        for(const mode of ['init','change']){const cfg=Equipment.section(mode),cost=P.level(u,'finance',cfg.cost+'.设备费用')>0,quote=P.level(u,'finance',cfg.quote+'.设备费用')>0;
+          if(Equipment.active(r._finance,mode)&&(cost||quote||Object.values(payAccess).some(Boolean)))row._finance[cfg.key]=Equipment.project(r._finance[cfg.key],cost,quote);
+        }
+        Object.assign(row._finance,Equipment.projectPayments(r._finance||{},payAccess));
+        if(payAccess.unpaid)row._permissionFinance.equipmentUnpaid=Equipment.unpaidMap(r._finance||{});
+      }
       out.stores.push(row);
     }
     for(const [m,section] of [['suppliers','suppliers'],['maintenance','maintenanceRecords']])if(visible(u,m))out[section]=d[section].filter(r=>hasRecord(u,m,r,d,i)).map(r=>{let values=r;if(m==='maintenance'&&r.reportDate&&r.completeDate&&P.level(u,m,'durationDays')>0){const start=I.day(r.reportDate),end=I.day(r.completeDate);if(start!==null&&end!==null)values={...r,durationDays:Math.max(0,end-start)};}return Object.fromEntries(Object.entries(values).filter(([k])=>meta.has(k)||P.level(u,m,k)>0));});
@@ -175,9 +180,15 @@ module.exports=function(directory,readAuth,services){
         if(op.path[0]==='_contractLink'&&linkage){requireAction(u,'construction','link');continue;}
         if(meta.has(op.path[0])||op.path[0].startsWith('_')&&m!=='finance')fail(403,'不能修改内部关联字段');
         if(m==='finance'){
-          const paths=[];function walk(v,p){if(v&&typeof v==='object'&&!Array.isArray(v)){for(const [k,x] of Object.entries(v))walk(x,[...p,k]);}else paths.push(p);}
+          const paths=[];function walk(v,p){if(v&&typeof v==='object'&&!Array.isArray(v)&&!Equipment.internalKeys.includes(p[0])){for(const [k,x] of Object.entries(v))walk(x,[...p,k]);}else paths.push(p);}
           if(op.path.length<3){if(op.before.exists)walk(op.before.value,op.path.slice(1));if(op.after.exists)walk(op.after.value,op.path.slice(1));}else paths.push(op.path.slice(1));
-          for(const p of paths){if(p[0]===Equipment.key){if(p.length!==1||P.level(u,m,'initCost.设备费用')<2||P.level(u,m,'initQuote.设备费用')<2)fail(403,'修改设备明细需要初始成本和初始报价的编辑权限');}else if(p.length!==2||P.level(u,m,p.join('.'))<2)fail(403,'无权修改此结算费用');}
+          for(const p of paths){
+            const mode=p[0]===Equipment.key?'init':p[0]===Equipment.section('change').key?'change':null;
+            const payRow=Object.keys(Equipment.paymentKeys).find(k=>Equipment.paymentKeys[k]===p[0]);
+            if(mode){const cfg=Equipment.section(mode);if(p.length!==1||P.level(u,m,cfg.cost+'.设备费用')<2||P.level(u,m,cfg.quote+'.设备费用')<2)fail(403,'修改设备明细需要对应成本和报价的编辑权限');}
+            else if(payRow){if(p.length>2||P.level(u,m,payRow+'.设备费用')<2)fail(403,'没有此设备付款项目的修改权限');}
+            else if(p.length!==2||P.level(u,m,p.join('.'))<2)fail(403,'无权修改此结算费用');
+          }
         }else if(!(m==='maintenance'&&op.path[0]==='durationDays'&&P.level(u,m,'completeDate')>=2)&&P.level(u,m,op.path[0])<2)fail(403,'无权修改字段：'+op.path[0]);
         if(m==='construction'&&op.path[0]==='工程物料计划'&&P.level(u,m,'工程项目启动会完成以及物料下单')<2)fail(403,'没有修改物料计划节点的权限');
         if(m==='construction'&&op.path[0]==='区域'&&u.permissions.scope.mode==='regions'&&!u.permissions.scope.regions.includes(op.after.value))fail(403,'不能将门店移出授权区域');
@@ -193,8 +204,9 @@ module.exports=function(directory,readAuth,services){
   function deriveSync(before,after){
     for(const row of after.stores){
       const old=before.stores.find(s=>s._syncId===row._syncId);
-      if(Equipment.active(old?._finance)&&!Equipment.active(row._finance))fail(400,'已使用设备明细，请通过修改设备数量和单价调整金额');
-      if(row._finance&&own(row._finance,Equipment.key))try{Equipment.apply(row._finance,row._finance[Equipment.key]);}catch(e){fail(400,e.message);}
+      for(const mode of ['init','change'])if(Equipment.active(old?._finance,mode)&&!Equipment.active(row._finance,mode))fail(400,'已使用设备明细，请通过修改设备数量和单价调整金额');
+      for(const payRow of Object.keys(Equipment.paymentKeys))if(Equipment.paymentsActive(old?._finance,payRow)&&!Equipment.paymentsActive(row._finance,payRow))fail(400,'请在设备付款明细中调整付款，不能移除付款明细');
+      if(row._finance)try{Equipment.reconcile(row._finance);}catch(e){fail(400,e.message);}
     }
     const phases=after.storePhases||[],phase=name=>phases.find(p=>p.name===name)?.steps||[],done=(r,name,last=false)=>{const steps=phase(name);return steps.length&&r[steps[last?steps.length-1:0].name];};
     const nodes=phases.flatMap(p=>p.steps.map(s=>s.name));
@@ -206,7 +218,7 @@ module.exports=function(directory,readAuth,services){
   }
   function monthly(u,mode,status,source){requireAction(u,'contracts','dashboard');const {business:b,independent:i}=sources();const t={...i.tables.contracts,rows:i.tables.contracts.rows.filter(r=>hasRecord(u,'contracts',r,b,i))};return I.monthlyContracts(t,mode,status,source);}
   function contractOptions(u){requireAction(u,'stores','link');const {business:b,independent:i}=sources();return i.tables.contracts.rows.filter(r=>hasRecord(u,'contracts',r,b,i)).map(r=>({id:r.id,values:{A:r.values.A,B:r.values.B,C:r.values.C,E:r.values.E}}));}
-  function equipmentTemplate(u){requireAction(u,'finance','view');const cost=P.level(u,'finance','initCost.设备费用')>0,quote=P.level(u,'finance','initQuote.设备费用')>0;if(!cost&&!quote)fail(403,'没有设备费用查看权限');return {items:Equipment.project(require('./equipment-catalog'),cost,quote)};}
+  function equipmentTemplate(u,mode='init'){requireAction(u,'finance','view');const cfg=Equipment.section(mode),cost=P.level(u,'finance',cfg.cost+'.设备费用')>0,quote=P.level(u,'finance',cfg.quote+'.设备费用')>0;if(!cost&&!quote)fail(403,'没有设备费用查看权限');return {items:Equipment.project(require('./equipment-catalog'),cost,quote)};}
   function exportData(u,m){
     requireAction(u,m,'export');requireAction(u,m,'view');const {business:b,independent:i}=sources(),fields=catalog().modules[m]?.fields.filter(f=>P.level(u,m,f.key)>0)||[];
     const headers=fields.map(f=>f.label);let rows;
@@ -214,7 +226,11 @@ module.exports=function(directory,readAuth,services){
     else if(m==='finance')rows=b.stores.filter(r=>hasRecord(u,m,r,b,i)).map(r=>{const calc=require('./permission-finance')(r);return fields.map(f=>{const [type,col]=f.key.split('.');return type==='store'?r[col]??'':type==='_suppliers'||col==='_remark'?r._finance?.[type]?.[col]??'':calc.value(type,col);});});
     else {const section={construction:'stores',maintenance:'maintenanceRecords',suppliers:'suppliers'}[m];if(!section)fail(400,'模块不能导出');rows=b[section].filter(r=>hasRecord(u,m,r,b,i)).map(r=>fields.map(f=>r[f.key]??''));}
     const result={headers,rows:rows.map(row=>row.map(v=>v&&typeof v==='object'?JSON.stringify(v):v))};
-    if(m==='finance'){const cost=P.level(u,m,'initCost.设备费用')>0,quote=P.level(u,m,'initQuote.设备费用')>0;if(cost||quote){const allowed=b.stores.filter(r=>hasRecord(u,m,r,b,i)).map(r=>({...r,'门店':P.level(u,m,'store.门店')>0?r['门店']:''}));result.equipment=Equipment.sheet(allowed,cost,quote);}}
+    if(m==='finance'){
+      const access={firstPay:P.level(u,m,'firstPay.设备费用')>0,secondPay:P.level(u,m,'secondPay.设备费用')>0,unpaid:P.level(u,m,'unpaid.设备费用')>0};
+      const allowed=b.stores.filter(r=>hasRecord(u,m,r,b,i)).map(r=>({...r,'门店':P.level(u,m,'store.门店')>0?r['门店']:''}));
+      for(const mode of ['init','change']){const cfg=Equipment.section(mode),cost=P.level(u,m,cfg.cost+'.设备费用')>0,quote=P.level(u,m,cfg.quote+'.设备费用')>0;if(cost||quote||Object.values(access).some(Boolean))result[mode==='init'?'equipment':'equipmentChanges']=Equipment.sheet(allowed,cost,quote,mode,access);}
+    }
     return result;
   }
   function dashboard(u,m){requireAction(u,m,'dashboard');const {business:b,independent:i}=sources();let rows,key;

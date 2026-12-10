@@ -128,7 +128,7 @@ app.post('/api/permissions',permissionRoute(req=>permissions.change(permissionUs
 app.post('/api/permissions/export',permissionRoute(req=>{permissions.requireAction(permissionUser(req),req.body.module,'export');return {};}));
 app.post('/api/permissions/export-data',permissionRoute(req=>permissions.exportData(permissionUser(req),req.body.module)));
 app.get('/api/permissions/store-contract-options',permissionRoute(req=>({rows:permissions.contractOptions(permissionUser(req))})));
-app.get('/api/permissions/equipment-template',permissionRoute(req=>permissions.equipmentTemplate(permissionUser(req))));
+app.get('/api/permissions/equipment-template',permissionRoute(req=>permissions.equipmentTemplate(permissionUser(req),req.query.mode)));
 
 
 // ========== 认证相关 API ==========
@@ -214,7 +214,7 @@ app.post('/api/banner', (req, res) => {
 // 静态文件服务
 app.get('/', (req,res) => res.redirect('/jd/'));
 app.get('/jd/', (req,res) => res.sendFile(path.join(__dirname, '../进度管理系统.html')));
-for (const name of ['equipment-import.js','equipment-pdf.js','equipment-import-ui.js','equipment-core.js','equipment-ui.js','equipment-ui.css','permissions-core.js','permissions-ui.js','permissions-ui.css','auth-client.js','material-plan.js','xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
+for (const name of ['equipment-excel.js','equipment-import.js','equipment-pdf.js','equipment-import-ui.js','equipment-core.js','equipment-ui.js','equipment-ui.css','permissions-core.js','permissions-ui.js','permissions-ui.css','auth-client.js','material-plan.js','xlsx.min.js','echarts.min.js','sync-core.js','sync-client.js','construction-links-ui.js','independent-core.js','independent-ui.js','independent-ui.css']) {
  app.get('/jd/'+name, (req,res) => res.sendFile(path.join(__dirname,'..',name)));
 }
 

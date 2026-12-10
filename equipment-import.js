@@ -57,11 +57,14 @@
       if(keys.some(k=>(byName.get(nameKey(k))||[]).length>1))reason='模板中有同名设备，请手动确认';
       else if(targets.length!==keys.length)reason=keys.length===2?'缺少收银机或收银配件，无法拆分':'模板中没有对应项目';
       if(row.quantity===null)reason=(reason?reason+'；':'')+'数量不是明确的整数，请手动填写';
-      return {...row,index,targets,reason};
+      const needsCost=parsed.sourceKind==='xlsx'&&row.costMissing;
+      const fillExisting=needsCost&&!reason&&targets.length===1;
+      if(needsCost)reason=(reason?reason+'；':'')+'N 列成本待补充';
+      return {...row,index,targets,reason,fillExisting};
     });
-    const counts=new Map();for(const row of candidates)if(!row.reason)for(const t of row.targets)counts.set(t.id,(counts.get(t.id)||0)+1);
+    const counts=new Map();for(const row of candidates)for(const t of row.targets)counts.set(t.id,(counts.get(t.id)||0)+1);
     const matched=[],unmatched=[];for(const row of candidates){
-      if(!row.reason&&row.targets.some(t=>counts.get(t.id)>1))row.reason='清单中多行对应同一设备，请手动确认，避免重复计数';
+      if(row.targets.some(t=>counts.get(t.id)>1)){row.reason='清单中多行对应同一设备，请手动确认，避免重复计数';row.fillExisting=false;}
       if(row.reason){unmatched.push(row);continue;}
       const quoteCents=row.targets.some(t=>money(t.quotePrice)===null)?null:row.targets.reduce((n,t)=>n+E.cents(t.quotePrice),0)*row.quantity;if(quoteCents!==null&&!Number.isSafeInteger(quoteCents))throw Error('设备报价金额超出允许范围');
       matched.push({...row,quoteCents,priceDifference:quoteCents!==null&&row.amountCents!==null&&row.amountCents!==quoteCents});
@@ -75,11 +78,20 @@
     return row.quantity>0&&Number.isSafeInteger(row.amountCents)&&row.amountCents>=0&&row.amountCents%row.quantity===0?row.amountCents/row.quantity:null;
   }
   function canAdd(row,items){return row.quantity!==null&&!(row.targets||[]).length&&nameKey(row.name)!=='收银系统'&&!items.some(t=>nameKey(t.name)===nameKey(row.name));}
+  function canSelect(row,items){return canAdd(row,items)||row.fillExisting===true;}
+  function setCost(item,amount,quantity){item.costPrice=Math.round(amount/quantity)/100;item.costBasis={quantity,amount:amount/100};}
+  function allocateCost(targets,row){
+    if(!Number.isSafeInteger(row.costTotalCents)||row.quantity<=0)throw Error(row.name+'：N 列成本合计无效');
+    const weights=targets.map(t=>money(t.costPrice)||0),sum=weights.reduce((a,b)=>a+b,0);let assigned=0;
+    targets.forEach((t,n)=>{const cents=n===targets.length-1?row.costTotalCents-assigned:Math.round(row.costTotalCents*(sum?weights[n]/sum:1/targets.length));setCost(t,cents,row.quantity);assigned+=cents;});
+  }
   function applySelection(items,report,prices={},selected=[],makeId){
-    const next=E.copy(items),byId=new Map(next.map(t=>[t.id,t]));let added=0;
+    const next=E.copy(items),byId=new Map(next.map(t=>[t.id,t]));let added=0,updated=0;
+    if(report.fullList)for(const t of next)t.quantity=0;
     for(const row of report.matched){
       const targets=row.targets.map(t=>{if(!byId.has(t.id))throw Error('设备列表已变化，请重新导入');return byId.get(t.id);});
       for(const t of targets)t.quantity=row.quantity;
+      if(report.sourceKind==='xlsx')allocateCost(targets,row);
       if(prices[row.index]==='file'){
         const unit=sourceUnit(row);if(unit===null)throw Error(row.name+'：清单单价不明确，请在设备明细中补充');
         if(targets.length===1)targets[0].quotePrice=unit/100;
@@ -91,11 +103,15 @@
       }
     }
     for(const index of new Set(selected)){
-      const row=report.unmatched.find(r=>String(r.index)===String(index));if(!row||!canAdd(row,next))throw Error('所选项目已存在或数量不明确，请重新核对清单');
-      const unit=sourceUnit(row);next.push({id:makeId(),name:row.name,supplier:row.supplier||'',quantity:row.quantity,costPrice:Number.isSafeInteger(row.costUnitCents)?row.costUnitCents/100:'',quotePrice:unit===null?'':unit/100});added++;
+      const row=report.unmatched.find(r=>String(r.index)===String(index));if(!row||!canSelect(row,next))throw Error('所选项目已存在或数量不明确，请重新核对清单');
+      const unit=sourceUnit(row);
+      if(row.fillExisting){const target=byId.get(row.targets[0].id);if(!target)throw Error('设备列表已变化，请重新导入');target.quantity=row.quantity;target.costPrice='';delete target.costBasis;if(money(target.quotePrice)===null&&unit!==null)target.quotePrice=unit/100;updated++;continue;}
+      const item={id:makeId(),name:row.name,supplier:row.supplier||'',quantity:row.quantity,costPrice:Number.isSafeInteger(row.costUnitCents)?row.costUnitCents/100:'',quotePrice:unit===null?'':unit/100};
+      if(report.sourceKind==='xlsx'&&Number.isSafeInteger(row.costTotalCents))setCost(item,row.costTotalCents,row.quantity);
+      next.push(item);added++;
     }
-    if(next.length>500)throw Error('设备明细最多支持 500 项');return {items:next,added};
+    if(next.length>500)throw Error('设备明细最多支持 500 项');return {items:next,added,updated};
   }
-  function csv(report){const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const rows=[['页码','清单设备名称','数量原文','清单含税合计（元）','采购类型','未导入原因'],...report.unmatched.map(r=>[r.page,r.name,r.quantityText,r.amountText,r.purchase,r.reason])];return '\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
-  return {parsePages,match,apply,quantity,money,csv,nameKey,sourceUnit,canAdd,applySelection};
+  function csv(report){const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const excel=report.sourceKind==='xlsx',rows=[['位置','清单设备名称','数量原文',...(excel?['N 列成本合计（元）']:[]),'清单含税合计（元）','采购类型','未导入原因'],...report.unmatched.map(r=>[r.sheet?r.sheet+' 第 '+r.row+' 行':'第 '+r.page+' 页',r.name,r.quantityText,...(excel?[r.costTotalCents===null?'':r.costTotalCents/100]:[]),r.amountText,r.purchase,r.reason])];return '\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n');}
+  return {parsePages,match,apply,quantity,money,csv,nameKey,sourceUnit,canAdd,canSelect,applySelection};
 });
