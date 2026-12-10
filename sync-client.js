@@ -2,6 +2,7 @@
 let _syncBase=null,_syncQueue=Promise.resolve(),_syncPending=null,_syncConflict=null;
 let _syncEpoch=0,_syncBusy=0,_syncPollBusy=false,_syncTimer=null,_syncFailure=false;
 let _syncOwner=null;
+let _syncRetryScope=null;
 const SYNC_INTERVAL=5000;
 function syncUUID(){if(crypto.randomUUID)return crypto.randomUUID();const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
 const _syncEditors=['storeEditorPanel','nodeEditorPanel','basicFieldSettingsPanel','maintenanceEditorPanel','financeEditPanel','detailPanel'];
@@ -20,10 +21,10 @@ function syncStatus(message,error=false,persistent=false) {
   bar.setAttribute('role',error?'alert':'status');
   bar.replaceChildren();bar.style.background=error?'#fff1f0':'#e6f4ff';
   const text=document.createElement('span');text.textContent=message;bar.appendChild(text);
-  if(error){const button=document.createElement('button');button.textContent=_syncConflict?'核对冲突':'重试保存';button.onclick=()=>_syncConflict?showSyncConflict():saveStoresToServer().catch(()=>{});bar.appendChild(button);}
+  if(error){const button=document.createElement('button');button.textContent=_syncConflict?'核对冲突':'重试保存';button.onclick=()=>_syncConflict?showSyncConflict():saveStoresToServer(_syncRetryScope).catch(()=>{});bar.appendChild(button);}
   if(!error&&!persistent)_syncStatusTimer=setTimeout(()=>{bar.style.display='none';_syncStatusTimer=null;},3000);
 }
-function syncKeepDraft(owner){try {owner=owner||_syncOwner||JSON.parse(localStorage.getItem('auth_current_user')||'null');sessionStorage.setItem('jd-sync-draft',JSON.stringify({owner:owner?.username,permissionRevision:owner?.permissionRevision,base:_syncBase,local:syncSnapshot(),pending:_syncPending}));}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);}}
+function syncKeepDraft(owner){try {owner=owner||_syncOwner||JSON.parse(localStorage.getItem('auth_current_user')||'null');sessionStorage.setItem('jd-sync-draft',JSON.stringify({owner:owner?.username,permissionRevision:owner?.permissionRevision,base:_syncBase,local:syncSnapshot(),pending:_syncPending,scope:_syncRetryScope}));}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);}}
 function syncInstall(data,render=false) {
   STORES=SyncCore.clone(data.stores);BASIC_FIELDS=SyncCore.clone(data.basicFields);PHASES=SyncCore.clone(data.storePhases);
   SUPPLIERS=SyncCore.clone(data.suppliers);MAINTENANCE_RECORDS=SyncCore.clone(data.maintenanceRecords);
@@ -45,7 +46,7 @@ async function loadStoresFromServer() {
     if(saved){const draft=JSON.parse(saved),owner=JSON.parse(localStorage.getItem('auth_current_user')||'null');if(draft.owner&&draft.owner!==owner?.username||draft.permissionRevision&&draft.permissionRevision!==owner?.permissionRevision){sessionStorage.setItem('jd-sync-draft-archived',saved);sessionStorage.removeItem('jd-sync-draft');saved=null;}}
     if(saved&&confirm('检测到本页未保存的草稿，是否恢复？恢复后仍需保存，冲突会再次核对。')){
       const draft=JSON.parse(saved);SyncCore.normalize(draft.local,()=>syncUUID());
-      syncInstall(draft.local);_syncBase=draft.base;_syncPending=draft.pending||null;_syncFailure=true;syncStatus('已恢复草稿，请核对后保存。',true);
+      syncInstall(draft.local);_syncBase=draft.base;_syncPending=draft.pending||null;_syncRetryScope=draft.scope||null;_syncFailure=true;syncStatus('已恢复草稿，请核对后保存。',true);
     } else {sessionStorage.removeItem('jd-sync-draft');syncStatus('数据已加载，多人编辑保护已启用');}
     return true;
   } catch(e){_syncFailure=true;syncStatus('加载失败：'+e.message+'。为防止覆盖，暂时不能保存。',true);return false;}
@@ -55,25 +56,49 @@ async function syncSendPending() {
   const r=await syncFetch(`${API_BASE}/data`,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(pending.body)});
   const result=await r.json();
   if(!r.ok||!result.success){
-    if(r.status===409){_syncConflict={remote:result.data,conflicts:result.conflicts||[]};_syncPending=null;}
-    throw Error(result.message||'服务器未确认保存成功');
+    if(r.status===409){_syncConflict={remote:result.data,conflicts:result.conflicts||[],scope:pending.scope||null};_syncPending=null;}
+    const error=Error(result.message||'服务器未确认保存成功');error.status=r.status;throw error;
   }
   // Keep current array order and later local edits intact. Remote changes are installed by a safe poll.
   _syncBase=SyncCore.clone(pending.snapshot);_syncBase._sync=result.data._sync;_syncPending=null;
 }
-function saveStoresToServer() {
+function syncSelectChanges(changes,scope){return scope?changes.filter(op=>op.section==='stores'&&op.kind==='set'&&op.id===scope.id&&op.path.length===1&&scope.fields.includes(op.path[0])):changes;}
+// Copy only the confirmed node fields; unrelated drafts keep their original baseline.
+function syncCopyScope(target,source,scope){
+  const to=target.stores.find(s=>s._syncId===scope.id),from=source.stores.find(s=>s._syncId===scope.id);
+  if(!to||!from)throw Error('此门店已被删除，请保留草稿并重新核对');
+  for(const field of scope.fields){if(Object.prototype.hasOwnProperty.call(from,field))to[field]=SyncCore.clone(from[field]);else delete to[field];}
+  if(source._sync)target._sync=SyncCore.clone(source._sync);
+  return target;
+}
+function saveConstructionNode(storeIdx,fields){
+  const row=STORES[storeIdx];if(!row?._syncId)return Promise.reject(Error('门店尚未加载，请稍后重试'));
+  if(!_syncBase?.stores.some(store=>store._syncId===row._syncId))return Promise.reject(Error('请先保存门店记录，再修改节点'));
+  return saveStoresToServer({id:row._syncId,fields:[...new Set(fields)]});
+}
+function saveStoresToServer(scope=null) {
   _syncEpoch++;_syncBusy++;
   const task=_syncQueue.catch(()=>{}).then(async()=>{
     try {
       if(!_syncBase)throw Error('数据尚未加载，请刷新后再编辑');
       if(_syncConflict)throw Error('请先核对保存冲突');
+      _syncRetryScope=scope;
       syncStatus('正在保存，请稍候…',false,true);
-      if(_syncPending)await syncSendPending();
-      const snapshot=syncSnapshot(),changes=SyncCore.diff(_syncBase,snapshot);
-      if(changes.length){_syncPending={snapshot,body:{protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes,...(window.permissionWriteIntent?{intent:window.permissionWriteIntent}:{})}};syncKeepDraft();await syncSendPending();}
+      if(_syncPending){
+        const previous=_syncPending;
+        try{await syncSendPending();}catch(e){
+          // A 403 confirms that this request wrote nothing. Keep its local inputs,
+          // but do not let a rejected finance draft block a separate node save.
+          if(!scope||e.status!==403||!previous.body.changes.some(op=>op.section==='stores'&&op.kind==='set'&&op.path[0]==='_finance'))throw e;
+          _syncPending=null;
+        }
+      }
+      const local=syncSnapshot(),changes=syncSelectChanges(SyncCore.diff(_syncBase,local),scope);
+      const snapshot=scope&&changes.length?syncCopyScope(SyncCore.clone(_syncBase),local,scope):local;
+      if(changes.length){_syncPending={snapshot,scope,body:{protocol:2,requestId:syncUUID(),baseRevision:_syncBase._sync.revision,changes,...(!scope&&window.permissionWriteIntent?{intent:window.permissionWriteIntent}:{})}};syncKeepDraft();await syncSendPending();}
       _syncFailure=false;
       if(syncDirty())syncKeepDraft();else sessionStorage.removeItem('jd-sync-draft');
-      syncStatus(syncDirty()?'已保存提交内容，仍有后续修改未保存':'服务器已确认保存成功',false,syncDirty());
+      syncStatus(syncDirty()?(scope?'当前节点已保存；其他未保存内容仍保留在草稿中':'已保存提交内容，仍有后续修改未保存'):'服务器已确认保存成功',false,syncDirty());
       return true;
     } catch(e){_syncFailure=true;e.syncHandled=true;syncKeepDraft();syncStatus(e.message+'；你的修改已保留。',true);if(_syncConflict)showSyncConflict();throw e;}
     finally{_syncBusy--;_syncEpoch++;}
@@ -129,7 +154,7 @@ function stopSyncPolling(){if(_syncTimer)clearInterval(_syncTimer);_syncTimer=nu
 function syncDisplayValue(value){if(value&&typeof value.exists==='boolean')value=value.exists?value.value:'（未填写）';return typeof value==='string'?value:JSON.stringify(value,null,2);}
 function showSyncConflict(){
   if(!_syncConflict||document.getElementById('syncConflictDialog'))return;
-  const local=syncSnapshot(),ops=SyncCore.diff(_syncBase,local),remote=_syncConflict.remote;
+  const scope=_syncConflict.scope,local=syncSnapshot(),ops=syncSelectChanges(SyncCore.diff(_syncBase,local),scope),remote=_syncConflict.remote;
   if(!remote){syncStatus('无法获得冲突详情，请保留草稿并稍后重试。',true);return;}
   const conflict=SyncCore.apply(remote,ops).conflicts;
   const overlay=document.createElement('div');overlay.id='syncConflictDialog';overlay.style.cssText='position:fixed;inset:0;background:#0007;z-index:2147483646;display:flex;align-items:center;justify-content:center';
@@ -151,7 +176,18 @@ function showSyncConflict(){
     document.getElementById('supplierModalOverlay')?.remove();document.getElementById('overlay')?.classList.remove('show');
     if(typeof closeAcceptanceConfirmation==='function')closeAcceptanceConfirmation();
     if(typeof closeMaterialPlan==='function')closeMaterialPlan(true);
-    overlay.remove();syncInstall(merged.data,true);_syncBase=SyncCore.clone(remote);_syncConflict=null;_syncPending=null;_syncFailure=syncDirty();_syncEpoch++;syncKeepDraft();syncStatus('冲突已整理，请核对草稿并点击重试保存。',true);
+    if(scope){
+      let base=SyncCore.clone(_syncBase),next=syncSnapshot();
+      if(remote.stores.some(row=>row._syncId===scope.id)){
+        base=syncCopyScope(base,remote,scope);next=syncCopyScope(next,merged.data,scope);
+      }else{
+        // The user chose the remote deletion. Keep the removed row recoverable locally.
+        sessionStorage.setItem('jd-sync-deleted-store-draft',JSON.stringify({owner:_syncOwner?.username,row:next.stores.find(row=>row._syncId===scope.id)}));
+        for(const data of [base,next]){data.stores=data.stores.filter(row=>row._syncId!==scope.id);data._sync=SyncCore.clone(remote._sync);}
+      }
+      overlay.remove();syncInstall(next,true);_syncBase=base;
+    }else{overlay.remove();syncInstall(merged.data,true);_syncBase=SyncCore.clone(remote);}
+    _syncConflict=null;_syncPending=null;_syncRetryScope=scope||null;_syncFailure=syncDirty();_syncEpoch++;syncKeepDraft();syncStatus('冲突已整理，请核对草稿并点击重试保存。',true);
   };panel.appendChild(apply);
   const close=document.createElement('button');close.textContent='暂不处理，保留输入';close.style.marginLeft='12px';close.onclick=()=>overlay.remove();panel.appendChild(close);document.body.appendChild(overlay);
 }

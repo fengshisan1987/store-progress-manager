@@ -2233,7 +2233,7 @@ body { font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif; bac
 <script src="equipment-ui.js?v=20261209-equipment-simple"></script>
 <script src="./auth-client.js?v=20261207-permissions"></script>
 <script src="./sync-core.js"></script>
-<script src="./sync-client.js?v=20261209-equipment-simple"></script>
+<script src="./sync-client.js?v=20261209-node-save"></script>
 <script src="./construction-links-ui.js?v=20261207-permissions"></script>
 <script src="./material-plan.js?v=20261207-permissions"></script>
 <script src="./echarts.min.js"></script>
@@ -4607,7 +4607,7 @@ async function confirmStopWorkDialog() {
     STORES[_stopWorkStoreIdx]['停工天数'] = days;
     STORES[_stopWorkStoreIdx]['门店是否有停工情况'] = '已完成';
     
-    await saveStores();
+    await saveConstructionNode(_stopWorkStoreIdx, ['门店是否有停工情况', '停工天数']);
     render();
     showToast(`已保存停工天数：${days}天`);
   }
@@ -4633,7 +4633,7 @@ async function confirmDatePicker() {
       STORES[_datePickerStoreIdx]['预估开业日期'] = dateStr;
     }
     
-    await saveStores();
+    await saveConstructionNode(_datePickerStoreIdx, [_datePickerStep]);
     checkAndCompleteStore(_datePickerStoreIdx);
     render();
   }
@@ -4847,7 +4847,7 @@ async function toggleNode(storeIdx, step, event) {
       if (confirm('该节点已完成（停工' + (store['停工天数'] || 0) + '天），是否撤销？')) {
         delete store[step];
         delete store['停工天数'];
-        await saveStores();
+        await saveConstructionNode(storeIdx, [step, '停工天数']);
         checkAndCompleteStore(storeIdx);
         render();
       }
@@ -4864,7 +4864,7 @@ async function toggleNode(storeIdx, step, event) {
       // 已设置日期，询问是否清除
       if (confirm('已设置日期：' + currentVal + '，是否清除？')) {
         delete store[step];
-        await saveStores();
+        await saveConstructionNode(storeIdx, [step]);
         checkAndCompleteStore(storeIdx);
         render();
       }
@@ -4884,7 +4884,7 @@ async function toggleNode(storeIdx, step, event) {
   }
   
   // 保存到 localStorage 和服务器（多用户同步）
-  await saveStores();
+  await saveConstructionNode(storeIdx, [step]);
   
   // 检查是否所有节点都已完成
   checkAndCompleteStore(storeIdx);
