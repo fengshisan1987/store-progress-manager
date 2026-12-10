@@ -75,14 +75,15 @@
       dropzone.append(copy,choose,input);toolbar.append(dropzone,dropMessage,view,status);body.append(toolbar);
     }
     const wrap=el('div',undefined,'eq-table-wrap'),table=el('table',undefined,'eq-table'),thead=el('thead'),tr=el('tr');
-    table.classList.add('eq-with-payments');
+    table.classList.add('eq-with-payments');if(r.cost)table.classList.add('eq-has-cost');
+    const pinnedClass={name:'eq-pin-name',supplier:'eq-pin-supplier',costPrice:'eq-pin-cost'};
     const payLabels={firstPay:'首次结算支付金额',secondPay:'后续结算支付金额',unpaid:'未支付金额'};
-    for(const t of ['设备名称','供应商信息',...(r.cost?['成本单价（元）']:[]),...(r.quote?['含税报价单价（元）']:[]),'数量',...(r.cost?[cfg.label+'成本金额（元）']:[]),...(r.quote?[cfg.label+'报价金额（元）']:[]),...Object.keys(payLabels).filter(k=>r[k]).map(k=>payLabels[k]+'（元）')])tr.append(el('th',t));thead.append(tr);const tbody=el('tbody');table.append(thead,tbody);wrap.append(table);body.append(wrap);
+    for(const t of ['设备名称','供应商信息',...(r.cost?['成本单价（元）']:[]),...(r.quote?['含税报价单价（元）']:[]),'数量',...(r.cost?[cfg.label+'成本金额（元）']:[]),...(r.quote?[cfg.label+'报价金额（元）']:[]),...Object.keys(payLabels).filter(k=>r[k]).map(k=>payLabels[k]+'（元）')])tr.append(el('th',t,{'设备名称':pinnedClass.name,'供应商信息':pinnedClass.supplier,'成本单价（元）':pinnedClass.costPrice}[t]));thead.append(tr);const tbody=el('tbody');table.append(thead,tbody);wrap.append(table);body.append(wrap);
     const summary=el('div',undefined,'eq-summary');foot.append(summary,error);let fields=[];
     function renderRows(){tbody.replaceChildren();fields=[];for(const item of items){
       const row=el('tr');row.dataset.itemId=item.id;const entry={item,inputs:{}};
       for(const key of ['name','supplier',...(r.cost?['costPrice']:[]),...(r.quote?['quotePrice']:[]),'quantity']){
-        const td=el('td');if(editable){const input=el('input');input.value=String(item[key]??'');input.dataset.field=key;input.setAttribute('aria-label',item.name+' '+({name:'设备名称',supplier:'供应商',costPrice:'成本单价',quotePrice:'报价单价',quantity:'数量'}[key]));
+        const td=el('td',undefined,pinnedClass[key]);if(editable){const input=el('input');input.value=String(item[key]??'');input.dataset.field=key;input.setAttribute('aria-label',item.name+' '+({name:'设备名称',supplier:'供应商',costPrice:'成本单价',quotePrice:'报价单价',quantity:'数量'}[key]));
           if(['costPrice','quotePrice','quantity'].includes(key)){input.type='number';input.min=mode==='change'&&key==='quantity'?'-1000000':'0';input.step=key==='quantity'?'1':'0.01';input.max=key==='quantity'?'1000000':'100000000';}else input.maxLength=key==='name'?200:300;
           input.oninput=()=>{item[key]=input.value;if(key==='costPrice')delete item.costBasis;recalculate();};entry.inputs[key]=input;td.append(input);
         }else td.textContent=['costPrice','quotePrice'].includes(key)?Number(item[key]).toFixed(2):String(item[key]??'');row.append(td);
