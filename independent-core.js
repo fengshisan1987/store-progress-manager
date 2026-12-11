@@ -133,5 +133,43 @@
     }
     return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,allSourceCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0})),sources:[...sources].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(source=>({source,count:sourceCounts.get(source)||0}))};
   }
-  return {types,copy,text,day,value,fieldError,warnings,filterRows,monthlyContracts,addStoreFeeColumns,isStoreFeeColumn,storeFeeAssociation};
+  // Use the same filtered monthly aggregates as the chart. Compare completed months only.
+  function monthlyContractAnalysis(stats,now=new Date()){
+    const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Shanghai',year:'numeric',month:'numeric'}).formatToParts(now);
+    const currentYear=Number(parts.find(p=>p.type==='year').value),currentMonth=Number(parts.find(p=>p.type==='month').value);
+    const series=[...stats.series].sort((a,b)=>a.year-b.year),get=year=>series.find(s=>s.year===year);
+    const sum=(s,count)=>s.months.slice(0,count).reduce((n,v)=>n+v,0);
+    const change=(value,base)=>{
+      if(value===base)return '持平（均为 '+value+' 单）';
+      if(base===0)return '增加 '+value+' 单（上期为 0 单，不计算增幅）';
+      const percent=Math.abs(value-base)/base*100,rate=percent<0.1?'不足 0.1%':percent.toFixed(1)+'%';
+      return (value>base?'增加 ':'减少 ')+Math.abs(value-base)+' 单（'+rate+'）';
+    };
+    const note=['根据上方三个筛选项及当前账号可见的已保存记录计算。'];
+    const current=get(currentYear);
+    if(current)note.push(currentYear+' 年 '+currentMonth+' 月尚未结束，已录入 '+current.months[currentMonth-1]+' 单，暂不参与完整月份对比。');
+    const future=series.reduce((n,s)=>n+(s.year>currentYear?sum(s,12):s.year===currentYear?s.months.slice(currentMonth).reduce((a,b)=>a+b,0):0),0);
+    if(future)note.push('尚未到来的月份有 '+future+' 单记录，未纳入趋势比较。');
+    if(!stats.total)return {items:[{label:'暂无数据',text:'当前筛选下没有可统计的签约记录，可调整筛选条件后查看。'}],note:note.join('')};
+    const range=series.length?series[0].year+'—'+series[series.length-1].year+' 年':'看板范围内';
+    const items=[{label:'签约规模',text:'当前筛选下，'+range+'共 '+stats.total+' 单。'}];
+    const latest=[...series].reverse().find(s=>s.year<currentYear||s.year===currentYear&&currentMonth>1);
+    if(!latest){note.push('暂无已结束月份可用于比较。');return {items,note:note.join('')};}
+    const count=latest.year===currentYear?currentMonth-1:12,total=sum(latest,count),previous=get(latest.year-1);
+    const period=latest.year+' 年 '+(count===12?'全年':count===1?'1 月':'1—'+count+' 月');
+    items.push({label:'同期对比',text:period+'共 '+total+' 单'+(previous?'，比 '+previous.year+' 年同期'+change(total,sum(previous,count)):'；看板内没有上一年数据，暂不比较')+'。'});
+    const value=latest.months[count-1],priorMonth=count>1?latest.months[count-2]:previous?.months[11],priorMonthLabel=count>1?(count-1)+' 月':(latest.year-1)+' 年 12 月';
+    let recent=latest.year+' 年 '+count+' 月 '+value+' 单';
+    if(priorMonth!==undefined)recent+='，比 '+priorMonthLabel+change(value,priorMonth);
+    if(previous)recent+='；比 '+previous.year+' 年 '+count+' 月'+change(value,previous.months[count-1]);
+    items.push({label:'最近完整月',text:recent+'。'});
+    const peak=Math.max(...latest.months.slice(0,count));
+    if(peak){
+      const peakMonths=latest.months.slice(0,count).flatMap((v,i)=>v===peak?[i+1]:[]);
+      const peakText=peakMonths.length===count&&count>1?'各月均为 '+peak+' 单':peakMonths.join('、')+' 月'+(peakMonths.length>1?'并列最高，各 ':'最高，为 ')+peak+' 单';
+      items.push({label:'高峰月份',text:period+'中，'+peakText+'。'});
+    }
+    return {items,note:note.join('')};
+  }
+  return {types,copy,text,day,value,fieldError,warnings,filterRows,monthlyContracts,monthlyContractAnalysis,addStoreFeeColumns,isStoreFeeColumn,storeFeeAssociation};
 });
