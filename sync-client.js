@@ -11,7 +11,7 @@ function syncSnapshot() {
   SyncCore.normalize(d,()=>syncUUID());return SyncCore.clone(d);
 }
 function syncDirty(){return !!_syncBase&&SyncCore.diff(_syncBase,syncSnapshot()).length>0;}
-function syncEditing(){return !!window.EquipmentUI?.isEditing()||_syncEditors.some(id=>document.getElementById(id)?.classList.contains('open'))||['datePickerOverlay','stopWorkOverlay'].some(id=>document.getElementById(id)?.classList.contains('show'))||!!document.getElementById('acceptanceConfirmDialog')||!!document.getElementById('materialPlanDialog')||!!document.getElementById('supplierModalOverlay')||!!document.getElementById('syncConflictDialog')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
+function syncEditing(includeFocus=true){return !!window.EquipmentUI?.isEditing()||_syncEditors.some(id=>document.getElementById(id)?.classList.contains('open'))||['datePickerOverlay','stopWorkOverlay'].some(id=>document.getElementById(id)?.classList.contains('show'))||!!document.getElementById('acceptanceConfirmDialog')||!!document.getElementById('materialPlanDialog')||!!document.getElementById('supplierModalOverlay')||!!document.getElementById('syncConflictDialog')||includeFocus&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
 let _syncStatusTimer=null;
 function syncStatus(message,error=false,persistent=false) {
   if(_syncStatusTimer!==null){clearTimeout(_syncStatusTimer);_syncStatusTimer=null;}
@@ -24,7 +24,44 @@ function syncStatus(message,error=false,persistent=false) {
   if(error){const button=document.createElement('button');button.textContent=_syncConflict?'核对冲突':'重试保存';button.onclick=()=>_syncConflict?showSyncConflict():saveStoresToServer(_syncRetryScope).catch(()=>{});bar.appendChild(button);}
   if(!error&&!persistent)_syncStatusTimer=setTimeout(()=>{bar.style.display='none';_syncStatusTimer=null;},3000);
 }
-function syncKeepDraft(owner){try {owner=owner||_syncOwner||JSON.parse(localStorage.getItem('auth_current_user')||'null');sessionStorage.setItem('jd-sync-draft',JSON.stringify({owner:owner?.username,permissionRevision:owner?.permissionRevision,base:_syncBase,local:syncSnapshot(),pending:_syncPending,scope:_syncRetryScope}));}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);}}
+function syncKeepDraft(owner){try {
+  // A failed initial load must not replace an existing recoverable draft.
+  if(!_syncBase)return false;
+  const local=syncSnapshot();
+  if(!_syncPending&&!SyncCore.diff(_syncBase,local).length){sessionStorage.removeItem('jd-sync-draft');return false;}
+  owner=owner||_syncOwner||JSON.parse(localStorage.getItem('auth_current_user')||'null');
+  sessionStorage.setItem('jd-sync-draft',JSON.stringify({owner:owner?.username,permissionRevision:owner?.permissionRevision,base:_syncBase,local,pending:_syncPending,scope:_syncRetryScope}));
+  return true;
+}catch(e){syncStatus('草稿未能写入浏览器缓存，请保持页面打开。',true);return false;}}
+function syncChangesAlreadySaved(remote,changes){
+  const merged=SyncCore.apply(remote,changes);
+  return !merged.conflicts.length&&!SyncCore.diff(remote,merged.data).length;
+}
+function syncReviewDraft(draft,remote){
+  // Keep an uncertain request (including its original requestId) until it can
+  // be retried. A response may have been lost after the server wrote it.
+  if(draft.pending&&syncChangesAlreadySaved(remote,draft.pending.body.changes)){
+    draft={...draft,base:{...draft.pending.snapshot,_sync:SyncCore.clone(remote._sync)},pending:null};
+  }
+  const changes=SyncCore.diff(draft.base,draft.local);
+  if(!draft.pending&&syncChangesAlreadySaved(remote,changes))return null;
+  return {draft,changes:changes.length?changes:draft.pending.body.changes};
+}
+function syncDraftPrompt(review){
+  const {draft,changes}=review;
+  const names={stores:'门店记录',suppliers:'供应商',maintenanceRecords:'维保记录',basicFields:'基本信息字段设置',storePhases:'筹建节点设置',_finance:'工程结算',initQuote:'初始报价金额',initCost:'初始成本金额',changeQuote:'增减项报价金额',changeCost:'增减项成本金额',commissionAmount:'佣金金额',firstPay:'首次结算支付金额',secondPay:'后续结算支付金额',_suppliers:'供应商选择',_remarks:'金额备注',_equipmentItems:'设备明细',_equipmentChanges:'设备增减项明细',_equipmentFirstPay:'设备首次付款',_equipmentSecondPay:'设备后续付款',_contractLink:'合同关联',name:'名称',storeName:'门店',storeArea:'区域',content:'内容',extraCost:'额外费用',contactPhone:'联系电话'};
+  const short=value=>String(value).replace(/\s+/g,' ').slice(0,60);
+  const lines=changes.slice(0,8).map(op=>{
+    if(op.kind==='setting')return '• '+names[op.section]+'：已调整';
+    const row=draft.local[op.section]?.find(r=>r._syncId===op.id)||draft.base[op.section]?.find(r=>r._syncId===op.id);
+    const label=short(row?.['门店']||row?.storeName||row?.name||names[op.section]);
+    if(op.kind!=='set')return '• '+label+'：'+(op.kind==='add'?'新增记录':'删除记录');
+    const field=op.path.map(k=>names[k]||k).join(' / '),after=op.after;
+    const value=!after.exists?'已清空':after.value===null||after.value===''?'未填写':typeof after.value==='object'?'内容已调整':short(after.value);
+    return '• '+label+'：'+short(field)+' → '+value;
+  });
+  return '检测到尚未保存或尚未确认保存结果的草稿，共 '+changes.length+' 处：\n\n'+lines.join('\n')+(changes.length>8?'\n…另有 '+(changes.length-8)+' 处，恢复后可核对。':'')+'\n\n确定：恢复草稿，核对后仍需保存。\n取消：放弃本地草稿，使用线上已保存的数据。\n如与他人修改冲突，保存时会再次提示核对。';
+}
 function syncInstall(data,render=false) {
   STORES=SyncCore.clone(data.stores);BASIC_FIELDS=SyncCore.clone(data.basicFields);PHASES=SyncCore.clone(data.storePhases);
   SUPPLIERS=SyncCore.clone(data.suppliers);MAINTENANCE_RECORDS=SyncCore.clone(data.maintenanceRecords);
@@ -42,12 +79,23 @@ async function loadStoresFromServer() {
     const r=await syncFetch(`${API_BASE}/data`);if(!r.ok)throw Error('无法加载服务器数据');
     const d=await r.json();if(d._sync?.protocol!==2)throw Error('服务版本不匹配，请刷新或联系维护人员');
     syncInstall(d);dataLoaded=true;_syncOwner=JSON.parse(localStorage.getItem('auth_current_user')||'null');
-    let saved=sessionStorage.getItem('jd-sync-draft');
-    if(saved){const draft=JSON.parse(saved),owner=JSON.parse(localStorage.getItem('auth_current_user')||'null');if(draft.owner&&draft.owner!==owner?.username||draft.permissionRevision&&draft.permissionRevision!==owner?.permissionRevision){sessionStorage.setItem('jd-sync-draft-archived',saved);sessionStorage.removeItem('jd-sync-draft');saved=null;}}
-    if(saved&&confirm('检测到本页未保存的草稿，是否恢复？恢复后仍需保存，冲突会再次核对。')){
-      const draft=JSON.parse(saved);SyncCore.normalize(draft.local,()=>syncUUID());
+    const saved=sessionStorage.getItem('jd-sync-draft');let review=null,unreadable=false;
+    if(saved){
+      try{
+        const draft=JSON.parse(saved),owner=_syncOwner;
+        if(draft.owner&&draft.owner!==owner?.username||draft.permissionRevision&&draft.permissionRevision!==owner?.permissionRevision){sessionStorage.setItem('jd-sync-draft-archived',saved);}
+        else review=syncReviewDraft(draft,d);
+      }catch(e){
+        // Older versions could cache a null baseline during an initial-load
+        // failure. Preserve the original instead of blocking every refresh.
+        sessionStorage.setItem('jd-sync-draft-archived-'+Date.now(),saved);unreadable=true;
+      }
+    }
+    if(review&&confirm(syncDraftPrompt(review))){
+      const draft=review.draft;SyncCore.normalize(draft.local,()=>syncUUID());
       syncInstall(draft.local);_syncBase=draft.base;_syncPending=draft.pending||null;_syncRetryScope=draft.scope||null;_syncFailure=true;syncStatus('已恢复草稿，请核对后保存。',true);
-    } else {sessionStorage.removeItem('jd-sync-draft');syncStatus('数据已加载，多人编辑保护已启用');}
+      syncKeepDraft();
+    } else {_syncPending=null;_syncConflict=null;_syncRetryScope=null;_syncFailure=false;sessionStorage.removeItem('jd-sync-draft');syncStatus(unreadable?'旧草稿无法读取，已保留本地副本；当前显示线上已保存的数据。':'数据已加载，多人编辑保护已启用',false,unreadable);}
     return true;
   } catch(e){_syncFailure=true;syncStatus('加载失败：'+e.message+'。为防止覆盖，暂时不能保存。',true);return false;}
 }
@@ -191,7 +239,13 @@ function showSyncConflict(){
   };panel.appendChild(apply);
   const close=document.createElement('button');close.textContent='暂不处理，保留输入';close.style.marginLeft='12px';close.onclick=()=>overlay.remove();panel.appendChild(close);document.body.appendChild(overlay);
 }
-window.addEventListener('beforeunload',e=>{if(_syncBusy||_syncFailure||syncDirty()||syncEditing()){syncKeepDraft();e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{
+  const unsaved=!!_syncPending||syncDirty();
+  syncKeepDraft();
+  // Editors can contain form inputs not yet copied into the data snapshot.
+  // Keep their leave-page protection; focus in a search/filter is not a draft.
+  if(_syncBusy||unsaved||syncEditing(false)){e.preventDefault();e.returnValue='';}
+});
 window.addEventListener('unhandledrejection',e=>{if(e.reason?.syncHandled)e.preventDefault();});
 
 // Install only this form's confirmed row; preserve unrelated local edits and ordering.
