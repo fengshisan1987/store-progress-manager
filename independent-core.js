@@ -103,35 +103,39 @@
     return rows;
   }
   // Count saved signing records, independently of detail-table search, sorting and paging.
-  function monthlyContracts(table,selection='nonChannel',statusSelection='all',sourceSelection='all'){
+  function monthlyContracts(table,selection='nonChannel',statusSelection='all',sourceSelection='all',recruiterSelection='all'){
     const years=[2023,2024,2025,2026],months=Array.from({length:12},(_,i)=>i+1);
-    const dateColumn=table.columns.find(c=>c.label==='客户签约日期'),modeColumn=table.columns.find(c=>c.label==='客户签约店型模式'),occupationColumn=table.columns.find(c=>c.label==='客户职业'),statusColumn=table.columns.find(c=>c.label==='客户状态'),sourceColumn=table.columns.find(c=>c.label==='客户线索来源');
+    const dateColumn=table.columns.find(c=>c.label==='客户签约日期'),modeColumn=table.columns.find(c=>c.label==='客户签约店型模式'),occupationColumn=table.columns.find(c=>c.label==='客户职业'),statusColumn=table.columns.find(c=>c.label==='客户状态'),sourceColumn=table.columns.find(c=>c.label==='客户线索来源'),recruiterColumn=table.columns.find(c=>c.label==='客户所属招商');
     if(!dateColumn||!modeColumn||!occupationColumn||!statusColumn)throw Error('缺少客户签约日期、客户签约店型模式、客户职业或客户状态字段，暂时无法统计。');
     const data={tables:{contracts:table}};
     const modes=new Set((modeColumn.options||[]).map(v=>text(v).trim())),counts=new Map(),statuses=new Set(['在选址','在筹建','在营业','已闭店','已解约','未匹配',...(statusColumn.options||[]).map(v=>text(v).trim())]),statusCounts=new Map(),series=years.map(year=>({year,months:months.map(()=>0),total:0}));
     const sources=new Set((sourceColumn?.options||[]).map(v=>text(v).trim())),sourceCounts=new Map();
-    let invalidDate=0,outsideYears=0,allCount=0,nonChannelCount=0,allStatusCount=0,allSourceCount=0;
-    // Explicit selections use OR within each field and AND across all three fields.
+    // Recruiter names come only from the supplied, permission-scoped records.
+    const recruiters=new Set(),recruiterCounts=new Map();
+    let invalidDate=0,outsideYears=0,allCount=0,nonChannelCount=0,allStatusCount=0,allSourceCount=0,allRecruiterCount=0;
+    // Explicit selections use OR within each field and AND across the fields.
     // An empty selection matches nothing; the named defaults also include future options.
-    const selectedModes=Array.isArray(selection)?new Set(selection):null,selectedStatuses=Array.isArray(statusSelection)?new Set(statusSelection):null,selectedSources=Array.isArray(sourceSelection)?new Set(sourceSelection):null;
+    const selectedModes=Array.isArray(selection)?new Set(selection):null,selectedStatuses=Array.isArray(statusSelection)?new Set(statusSelection):null,selectedSources=Array.isArray(sourceSelection)?new Set(sourceSelection):null,selectedRecruiters=Array.isArray(recruiterSelection)?new Set(recruiterSelection):null;
     const matches=mode=>selectedModes?selectedModes.has(mode):selection==='all'||selection==='nonChannel'&&mode!=='渠道店'||selection==='mode:'+mode;
     for(const row of table.rows){
       const mode=text(row.values[modeColumn.id]).trim(),date=text(row.values[dateColumn.id]).trim();modes.add(mode);
       // Use the same effective value as the detail column, including manual overrides.
       const status=text(value(data,'contracts',row,statusColumn)).trim();statuses.add(status);
       const source=sourceColumn?text(value(data,'contracts',row,sourceColumn)).trim():'';sources.add(source);
+      const recruiter=recruiterColumn?text(value(data,'contracts',row,recruiterColumn)).trim():'';recruiters.add(recruiter);
       if(text(row.values[occupationColumn.id]).trim()==='店长改制')continue;
-      const modeMatches=matches(mode),statusMatches=selectedStatuses?selectedStatuses.has(status):statusSelection==='all'||statusSelection==='status:'+status,sourceMatches=selectedSources?selectedSources.has(source):sourceSelection==='all'||sourceSelection==='source:'+source;
-      if(day(date)===null){if(modeMatches&&statusMatches&&sourceMatches)invalidDate++;continue;}
+      const modeMatches=matches(mode),statusMatches=selectedStatuses?selectedStatuses.has(status):statusSelection==='all'||statusSelection==='status:'+status,sourceMatches=selectedSources?selectedSources.has(source):sourceSelection==='all'||sourceSelection==='source:'+source,recruiterMatches=selectedRecruiters?selectedRecruiters.has(recruiter):recruiterSelection==='all'||recruiterSelection==='recruiter:'+recruiter;
+      if(day(date)===null){if(modeMatches&&statusMatches&&sourceMatches&&recruiterMatches)invalidDate++;continue;}
       const year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
-      if(!years.includes(year)){if(modeMatches&&statusMatches&&sourceMatches)outsideYears++;continue;}
-      // Each option count respects the other two selectors, excluding its own selection.
-      if(modeMatches&&sourceMatches){allStatusCount++;statusCounts.set(status,(statusCounts.get(status)||0)+1);}
-      if(statusMatches&&sourceMatches){allCount++;if(mode!=='渠道店')nonChannelCount++;counts.set(mode,(counts.get(mode)||0)+1);}
-      if(modeMatches&&statusMatches){allSourceCount++;sourceCounts.set(source,(sourceCounts.get(source)||0)+1);}
-      if(modeMatches&&statusMatches&&sourceMatches){const item=series[years.indexOf(year)];item.months[month-1]++;item.total++;}
+      if(!years.includes(year)){if(modeMatches&&statusMatches&&sourceMatches&&recruiterMatches)outsideYears++;continue;}
+      // Each option count respects every other selector, excluding its own selection.
+      if(modeMatches&&sourceMatches&&recruiterMatches){allStatusCount++;statusCounts.set(status,(statusCounts.get(status)||0)+1);}
+      if(statusMatches&&sourceMatches&&recruiterMatches){allCount++;if(mode!=='渠道店')nonChannelCount++;counts.set(mode,(counts.get(mode)||0)+1);}
+      if(modeMatches&&statusMatches&&recruiterMatches){allSourceCount++;sourceCounts.set(source,(sourceCounts.get(source)||0)+1);}
+      if(modeMatches&&statusMatches&&sourceMatches){allRecruiterCount++;recruiterCounts.set(recruiter,(recruiterCounts.get(recruiter)||0)+1);}
+      if(modeMatches&&statusMatches&&sourceMatches&&recruiterMatches){const item=series[years.indexOf(year)];item.months[month-1]++;item.total++;}
     }
-    return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,allSourceCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0})),sources:[...sources].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(source=>({source,count:sourceCounts.get(source)||0}))};
+    return {years,months,series,total:series.reduce((n,s)=>n+s.total,0),invalidDate,outsideYears,allCount,nonChannelCount,allStatusCount,allSourceCount,allRecruiterCount,modes:[...modes].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(mode=>({mode,count:counts.get(mode)||0})),statuses:[...statuses].map(status=>({status,count:statusCounts.get(status)||0})),sources:[...sources].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(source=>({source,count:sourceCounts.get(source)||0})),recruiters:[...recruiters].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(recruiter=>({recruiter,count:recruiterCounts.get(recruiter)||0}))};
   }
   // Use the same filtered monthly aggregates as the chart. Compare completed months only.
   function monthlyContractAnalysis(stats,now=new Date()){
@@ -145,7 +149,7 @@
       const percent=Math.abs(value-base)/base*100,rate=percent<0.1?'不足 0.1%':percent.toFixed(1)+'%';
       return (value>base?'增加 ':'减少 ')+Math.abs(value-base)+' 单（'+rate+'）';
     };
-    const note=['根据上方三个筛选项及当前账号可见的已保存记录计算。'];
+    const note=['根据上方筛选项及当前账号可见的已保存记录计算。'];
     const current=get(currentYear);
     if(current)note.push(currentYear+' 年 '+currentMonth+' 月尚未结束，已录入 '+current.months[currentMonth-1]+' 单，暂不参与完整月份对比。');
     const future=series.reduce((n,s)=>n+(s.year>currentYear?sum(s,12):s.year===currentYear?s.months.slice(currentMonth).reduce((a,b)=>a+b,0):0),0);

@@ -216,7 +216,7 @@ module.exports=function(directory,readAuth,services){
     }
     for(const row of after.maintenanceRecords){if(!row.reportDate||!row.completeDate)continue;const a=I.day(row.reportDate),b=I.day(row.completeDate);if(a!==null&&b!==null)row.durationDays=Math.max(0,b-a);}
   }
-  function monthly(u,mode,status,source){requireAction(u,'contracts','dashboard');const {business:b,independent:i}=sources();const t={...i.tables.contracts,rows:i.tables.contracts.rows.filter(r=>hasRecord(u,'contracts',r,b,i))};return I.monthlyContracts(t,mode,status,source);}
+  function monthly(u,mode,status,source,recruiter){requireAction(u,'contracts','dashboard');const {business:b,independent:i}=sources();const t={...i.tables.contracts,rows:i.tables.contracts.rows.filter(r=>hasRecord(u,'contracts',r,b,i))};return I.monthlyContracts(t,mode,status,source,recruiter);}
   function contractOptions(u){requireAction(u,'stores','link');const {business:b,independent:i}=sources();return i.tables.contracts.rows.filter(r=>hasRecord(u,'contracts',r,b,i)).map(r=>({id:r.id,values:{A:r.values.A,B:r.values.B,C:r.values.C,E:r.values.E}}));}
   function equipmentTemplate(u,mode='init'){requireAction(u,'finance','view');const cfg=Equipment.section(mode),cost=P.level(u,'finance',cfg.cost+'.设备费用')>0,quote=P.level(u,'finance',cfg.quote+'.设备费用')>0;if(!cost&&!quote)fail(403,'没有设备费用查看权限');return {items:Equipment.project(require('./equipment-catalog'),cost,quote)};}
   function exportData(u,m){
